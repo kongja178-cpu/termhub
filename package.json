@@ -1,0 +1,98 @@
+{
+  "name": "termhub",
+  "version": "0.1.0",
+  "description": "Tabbed multi-protocol terminal (SSH, SFTP, local, telnet, serial, RDP, VNC)",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "npm run build && node scripts/start.mjs",
+    "typecheck": "tsc --noEmit",
+    "qa": "node build.mjs && node qa/e2e.mjs",
+    "qa:servers": "node qa/test-servers.mjs",
+    "mcp": "node mcp/termhub-mcp.mjs",
+    "qa:claude": "node build.mjs && node qa/e2e-claude.mjs",
+    "qa:features": "node build.mjs && node qa/e2e-features.mjs",
+    "qa:deepseek": "node build.mjs && node qa/e2e-deepseek.mjs",
+    "qa:layout": "node build.mjs && node qa/e2e-layout.mjs",
+    "qa:security": "node build.mjs && node qa/e2e-security.mjs",
+    "icon": "node scripts/make-icon.mjs",
+    "dist": "node build.mjs && electron-builder --win nsis portable"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.12.0",
+    "@homebridge/node-pty-prebuilt-multiarch": "^0.15.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@novnc/novnc": "^1.7.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "serialport": "^13.0.0",
+    "ssh2": "^1.17.0",
+    "ws": "^8.23.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/ssh2": "^1.15.6",
+    "@types/ws": "^8.18.2",
+    "electron": "45.4.1",
+    "electron-builder": "26.18.1",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.65.1",
+    "typescript": "^7.0.2"
+  },
+  "productName": "TermHub",
+  "author": "TermHub contributors",
+  "license": "MIT",
+  "build": {
+    "appId": "io.github.termhub.app",
+    "productName": "TermHub",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map",
+      "!dist/qa-*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist-mcp",
+        "to": "mcp",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/*.node",
+      "node_modules/@homebridge/node-pty-prebuilt-multiarch/**",
+      "node_modules/@serialport/**",
+      "node_modules/cpu-features/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "artifactName": "TermHub-${version}-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TermHub",
+      "artifactName": "TermHub-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "TermHub-${version}-portable.${ext}"
+    },
+    "publish": null
+  }
+}

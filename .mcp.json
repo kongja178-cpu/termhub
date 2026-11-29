@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "termhub": {
+      "command": "node",
+      "args": ["mcp/termhub-mcp.mjs"]
+    }
+  }
+}

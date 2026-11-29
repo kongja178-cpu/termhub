@@ -1,0 +1,21 @@
+node_modules/
+dist/
+dist-mcp/
+release/
+
+# secrets & credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+secrets/
+
+# logs, local data, QA artifacts
+*.log
+*.sqlite
+data/
+qa/mock-*-requests.jsonl
+qa/mock-requests.jsonl
+qa/screenshots/

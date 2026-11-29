@@ -1,0 +1,163 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:*; img-src 'self' data: blob:">
+  <title>TermHub</title>
+  <link rel="stylesheet" href="xterm.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="toolbar">
+    <span class="brand">TermHub</span>
+    <button id="btn-new" title="New session">＋ Session</button>
+    <button id="btn-local" title="Open local shell">⌨ Local shell</button>
+    <button id="btn-import" title="Import saved sessions from MobaXterm">⇪ Import MobaXterm</button>
+    <button id="btn-break" title="Send serial BREAK (ROMMON / password recovery)" disabled>⏸ BREAK</button>
+    <button id="btn-files" title="Show/hide the SFTP file panel for this SSH tab" disabled>📁 Files</button>
+    <button id="btn-log" title="Record this tab to a log file" disabled>⏺ Log</button>
+    <span class="dd">
+      <button id="btn-snip" title="Saved commands (macros)">⚡ Snippets ▾</button>
+      <div id="snip-menu" class="menu" hidden></div>
+    </span>
+    <button id="btn-settings" title="Settings">⚙</button>
+    <label class="mx" title="Type once, send to every terminal tab"><input type="checkbox" id="multiexec"> Multi-exec</label>
+    <button id="btn-claude" title="AI assistant — Claude or DeepSeek (Ctrl+Shift+A)">✦ AI</button>
+  </header>
+  <div id="main">
+    <aside id="sidebar">
+      <input id="filter" placeholder="Filter sessions… (name, IP, folder)">
+      <div class="tree-bar">
+        <span id="tree-info"></span>
+        <button id="btn-expand" title="Expand all folders">⊞</button>
+        <button id="btn-collapse" title="Collapse all folders">⊟</button>
+      </div>
+      <ul id="tree"></ul>
+    </aside>
+    <div id="splitter" title="Drag to resize · double-click to reset"></div>
+    <section id="work">
+      <nav id="tabs"></nav>
+      <div id="panes"><div id="welcome">Double-click a saved session or create one with <b>＋ Session</b>.</div></div>
+    </section>
+    <div id="splitter-ai" title="Drag to resize the AI panel · double-click to reset" hidden></div>
+    <aside id="claude" hidden>
+      <header class="ch">
+        <span class="ct" id="cl-title">✦ Claude</span>
+        <button id="cl-new" title="New conversation">New chat</button>
+        <button id="cl-gear" title="Settings">⚙</button>
+        <button id="cl-close" title="Close panel">✕</button>
+      </header>
+      <form id="cl-settings" hidden>
+        <label>AI provider
+          <select id="cl-provider"></select>
+        </label>
+        <label data-p="compat">Model <span class="hint">(pick a suggestion or type any model id)</span>
+          <input id="cl-model" list="cl-models" autocomplete="off" spellcheck="false" maxlength="200"><datalist id="cl-models"></datalist>
+        </label>
+        <label data-p="compat">Base URL <span class="hint">(OpenAI-compatible endpoint)</span>
+          <input id="cl-baseurl" autocomplete="off" spellcheck="false" placeholder="https://your-server/v1">
+        </label>
+        <label><span id="cl-keylabel">Anthropic API key</span>
+          <input id="cl-key" type="password" placeholder="sk-… (saved encrypted on this PC)" autocomplete="off">
+        </label>
+        <div class="row">
+          <label data-p="anthropic">Effort
+            <select id="cl-effort"><option value="low">Low (fast, cheap)</option><option value="medium">Medium</option><option value="high">High (best for config work)</option></select>
+          </label>
+          <label class="chk"><input type="checkbox" id="cl-confirm"> Ask before changes</label>
+        </div>
+        <div class="row end">
+          <span id="cl-keystate"></span>
+          <button type="button" id="cl-clearkey">Remove key</button>
+          <button type="submit">Save</button>
+        </div>
+        <p class="hint" id="cl-keyhint">Get a key at console.anthropic.com → API Keys. Usage is billed to that account.</p>
+        <p class="hint err" id="cl-seterr" hidden></p>
+      </form>
+      <div id="cl-log">
+        <div class="cl-empty">Ask Claude to work in TermHub, e.g.<br>
+          <i>“Console into COM6 and show me interfaces that are down”</i><br>
+          <i>“SSH to DC-SW-01 and check the uptime”</i><br>
+          <i>“On this tab, set Gi0/2 description UPLINK and no shut”</i></div>
+      </div>
+      <form id="cl-form">
+        <textarea id="cl-input" rows="3" placeholder="Ask Claude… (Enter to send, Shift+Enter for new line)"></textarea>
+        <div class="row end">
+          <span id="cl-status"></span>
+          <button type="button" id="cl-stop" hidden>■ Stop</button>
+          <button type="submit" id="cl-send">Send</button>
+        </div>
+      </form>
+    </aside>
+  </div>
+  <footer id="status">Ready</footer>
+
+  <dialog id="dlg">
+    <form id="form" method="dialog">
+      <h3 id="dlg-title">New session</h3>
+      <div class="grid">
+        <label>Type<select name="kind">
+          <option value="ssh">SSH</option><option value="telnet">Telnet</option><option value="serial">Serial</option>
+          <option value="local">Local shell</option><option value="rdp">RDP</option><option value="vnc">VNC</option>
+        </select></label>
+        <label>Name<input name="name" required></label>
+        <label>Folder<input name="folder" placeholder="e.g. Production"></label>
+        <label data-k="ssh telnet rdp vnc">Host<input name="host"></label>
+        <label data-k="ssh telnet rdp vnc">Port<input name="port" type="number" min="1" max="65535"></label>
+        <label data-k="ssh rdp">Credential<select name="credentialId"><option value="">— this session only —</option></select></label>
+        <label data-k="ssh rdp">Username<input name="username" placeholder="(from credential if blank)"></label>
+        <label data-k="ssh vnc">Password<input name="password" type="password" placeholder="(unchanged if blank)"></label>
+        <label data-k="ssh">Private key file<input name="privateKeyPath" placeholder="C:\Users\me\.ssh\id_ed25519"></label>
+        <label data-k="ssh">Key passphrase<input name="passphrase" type="password"></label>
+        <label data-k="serial">Serial port<input name="serialPath" list="ports"><datalist id="ports"></datalist></label>
+        <label data-k="serial">Baud rate<select name="baudRate">
+          <option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option>
+        </select></label>
+        <label data-k="serial">Data bits<select name="dataBits"><option>8</option><option>7</option><option>6</option><option>5</option></select></label>
+        <label data-k="serial">Parity<select name="parity"><option value="none">None</option><option value="even">Even</option><option value="odd">Odd</option><option value="mark">Mark</option><option value="space">Space</option></select></label>
+        <label data-k="serial">Stop bits<select name="stopBits"><option>1</option><option>2</option></select></label>
+        <label data-k="serial">Flow control<select name="flowControl"><option value="none">None</option><option value="rtscts">RTS/CTS</option><option value="xonxoff">XON/XOFF</option></select></label>
+        <label data-k="local">Shell<input name="shell" placeholder="powershell.exe / cmd.exe / wsl.exe"></label>
+        <label data-k="ssh">Jump host (bastion)<select name="jumpSessionId"><option value="">— direct —</option></select></label>
+        <label data-k="ssh">Port forwards<input name="tunnels" placeholder="8080:10.0.0.5:80, 3390:srv:3389"></label>
+        <label data-k="ssh telnet serial local" class="chk"><input type="checkbox" name="logToFile"> Always log this session to a file</label>
+      </div>
+      <menu>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button id="dlg-connect" value="connect">Save &amp; connect</button>
+        <button id="dlg-save" value="save">Save</button>
+      </menu>
+    </form>
+  </dialog>
+  <dialog id="dlg-settings">
+    <form id="form-settings" method="dialog">
+      <h3>Settings</h3>
+      <div class="stack">
+        <label class="chk"><input type="checkbox" id="set-autolog"> Log every session to a file automatically</label>
+        <label>Log folder
+          <span class="row"><input id="set-logdir" readonly><button type="button" id="set-pickdir">Browse…</button></span>
+        </label>
+        <label class="chk"><input type="checkbox" id="set-highlight"> Highlight keywords in terminals (down/error in red, up/connected in green, IP addresses)</label>
+        <label>Saved credentials <span class="hint">(shared by many sessions; passwords stored encrypted)</span></label>
+        <ul id="cred-list"></ul>
+        <p class="hint" id="set-data"></p>
+      </div>
+      <menu><button value="cancel" formnovalidate>Cancel</button><button value="save" id="set-save">Save</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-snip">
+    <form id="form-snip" method="dialog">
+      <h3>Snippets</h3>
+      <p class="hint">Click a snippet in the ⚡ menu to type it into the active tab (or every tab when Multi-exec is on). Multi-line snippets send one line at a time.</p>
+      <ul id="snip-list"></ul>
+      <div class="stack">
+        <label>Name<input id="snip-name" placeholder="e.g. Interface status"></label>
+        <label>Commands<textarea id="snip-text" rows="4" placeholder="terminal length 0&#10;show ip interface brief"></textarea></label>
+      </div>
+      <menu><button value="close" formnovalidate>Close</button><button type="button" id="snip-add">Save snippet</button></menu>
+    </form>
+  </dialog>
+  <script type="module" src="renderer.js"></script>
+</body>
+</html>
