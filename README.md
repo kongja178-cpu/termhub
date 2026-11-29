@@ -4,6 +4,12 @@ A tabbed terminal for Windows in the style of MobaXterm. It supports SSH, SFTP, 
 
 ![TermHub main window: folder tree of saved sessions and a Cisco console with highlighted show ip interface brief](docs/screenshots/overview.png)
 
+## Download (Windows)
+Get **TermHub-Setup-0.1.0.exe** (installer) or **TermHub-0.1.0-portable.exe** plus `SHA256SUMS.txt` from the [latest Release](../../releases/latest).
+Verify before running: `certutil -hashfile TermHub-Setup-0.1.0.exe SHA256` must match `SHA256SUMS.txt`.
+The exe is **not code-signed**, so SmartScreen may warn: *More info -> Run anyway*.
+This repository is published **read-only**: source is for reading and auditing; issues and pull requests are not accepted. Security reports: see `SECURITY.md`.
+
 ## Screenshots
 
 **AI assistant (any model: Claude, OpenAI, Gemini, DeepSeek, local Ollama, …).** It finds the device, opens it in a 🤖 tab you can watch, runs show commands, and asks before any config change.
