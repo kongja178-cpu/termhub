@@ -7,6 +7,7 @@
     "build": "node build.mjs",
     "start": "npm run build && node scripts/start.mjs",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/unit.mjs",
     "qa": "node build.mjs && node qa/e2e.mjs",
     "qa:servers": "node qa/test-servers.mjs",
     "mcp": "node mcp/termhub-mcp.mjs",

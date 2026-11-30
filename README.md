@@ -210,6 +210,7 @@ TermHub talks to production network gear, so it is locked down by default:
 ## QA
 
 ```bash
+npm test             # unit tests (no Electron or servers needed; also run by CI)
 npm run qa:servers   # in one terminal: local SSH+SFTP, legacy SSH, Cisco-like telnet, VNC fixtures
 npm run qa           # core UI + every MCP tool
 npm run qa:features  # logging, jump host, tunnels, snippets, highlighting, portable mode
