@@ -123,7 +123,7 @@
         <label data-k="ssh telnet serial local" class="chk"><input type="checkbox" name="logToFile"> Always log this session to a file</label>
       </div>
       <menu>
-        <button value="cancel" formnovalidate>Cancel</button>
+        <button type="button" data-close="cancel">Cancel</button>
         <button id="dlg-connect" value="connect">Save &amp; connect</button>
         <button id="dlg-save" value="save">Save</button>
       </menu>
@@ -142,7 +142,7 @@
         <ul id="cred-list"></ul>
         <p class="hint" id="set-data"></p>
       </div>
-      <menu><button value="cancel" formnovalidate>Cancel</button><button value="save" id="set-save">Save</button></menu>
+      <menu><button type="button" data-close="cancel">Cancel</button><button value="save" id="set-save">Save</button></menu>
     </form>
   </dialog>
 
@@ -155,7 +155,7 @@
         <label>Name<input id="snip-name" placeholder="e.g. Interface status"></label>
         <label>Commands<textarea id="snip-text" rows="4" placeholder="terminal length 0&#10;show ip interface brief"></textarea></label>
       </div>
-      <menu><button value="close" formnovalidate>Close</button><button type="button" id="snip-add">Save snippet</button></menu>
+      <menu><button type="button" data-close="close">Close</button><button type="button" id="snip-add">Save snippet</button></menu>
     </form>
   </dialog>
   <script type="module" src="renderer.js"></script>

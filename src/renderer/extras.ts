@@ -38,7 +38,7 @@ export async function initExtras(h: Hooks) {
     ($('#set-highlight') as HTMLInputElement).checked = settings.highlight;
     $('#set-data').textContent = `${settings.portable ? 'Portable mode — ' : ''}Data folder: ${settings.dataDir}`;
     await renderCreds();
-    dlg.showModal();
+    dlg.returnValue = ''; dlg.showModal();
   });
 
   // ---- shared credentials (set/replace password, rename username, delete) ----
@@ -51,17 +51,24 @@ export async function initExtras(h: Hooks) {
       : '<li class="hint">No saved credentials. Imported MobaXterm credentials appear here.</li>';
   }
   $('#cred-list').addEventListener('click', async e => {
-    const b = (e.target as HTMLElement).closest('button'); if (!b) return;
-    const id = b.closest('li')!.getAttribute('data-id')!;
+    const b = (e.target as HTMLElement).closest('button'); const li = b?.closest('li');
+    if (!b || !li || !b.dataset.a) return; // e.g. the inline editor's own Save button
+    const id = li.getAttribute('data-id')!;
     const c = (await api.creds()).find((x: any) => x.id === id); if (!c) return;
     const box = $('#cred-edit') as HTMLDivElement | null; box?.remove();
-    if (b.dataset.a === 'del') { await api.deleteCred(id); h.status(`Credential "${c.name}" deleted`); return renderCreds(); }
+    if (b.dataset.a === 'del') {
+      // two-step delete: deleting unlinks the credential from every session that uses it
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = `Delete? (${c.sessions} session(s))`; return; }
+      await api.deleteCred(id); h.status(`Credential "${c.name}" deleted`); return renderCreds();
+    }
     // inline editor (Electron has no window.prompt)
     const pw = b.dataset.a === 'pw';
     const row = document.createElement('div'); row.id = 'cred-edit'; row.className = 'row';
     row.innerHTML = `<input type="${pw ? 'password' : 'text'}" placeholder="${pw ? 'New password' : 'Username'}" value="${pw ? '' : esc(c.username || '')}"><button type="button">Save</button>`;
     b.closest('li')!.after(row);
     const inp = row.querySelector('input')!; inp.focus();
+    // Enter saves this credential instead of submitting (and closing) the whole settings dialog
+    inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); row.querySelector('button')!.click(); } });
     row.querySelector('button')!.addEventListener('click', async () => {
       if (!inp.value) return;
       await api.saveCred({ id, name: c.name, ...(pw ? { password: inp.value } : { username: inp.value }) });
@@ -92,6 +99,8 @@ export async function initExtras(h: Hooks) {
 
   // ---- snippets ----
   const menu = $('#snip-menu'), sdlg = $<HTMLDialogElement>('#dlg-snip');
+  // Enter in the snippet name saves the snippet instead of closing the dialog
+  $('#snip-name').addEventListener('keydown', ev => { if ((ev as KeyboardEvent).key === 'Enter') { ev.preventDefault(); $('#snip-add').click(); } });
   const save = async (snippets: Snippet[]) => { settings = await api.setSettings({ snippets }); renderMenu(); renderList(); };
   const run = async (s: Snippet) => {
     menu.hidden = true;
@@ -109,17 +118,20 @@ export async function initExtras(h: Hooks) {
       ? settings.snippets.map((s: Snippet) => { const b = document.createElement('button'); b.textContent = s.name; b.title = s.text; b.addEventListener('click', () => run(s)); return b; })
       : [Object.assign(document.createElement('div'), { className: 'empty', textContent: 'No snippets yet' })];
     const manage = document.createElement('button'); manage.textContent = '✎ Manage snippets…';
-    manage.addEventListener('click', () => { menu.hidden = true; renderList(); sdlg.showModal(); });
+    manage.addEventListener('click', () => {
+      menu.hidden = true; editingId = null; ($('#snip-name') as HTMLInputElement).value = ''; ($('#snip-text') as HTMLTextAreaElement).value = '';
+      renderList(); sdlg.returnValue = ''; sdlg.showModal();
+    });
     menu.replaceChildren(...items, document.createElement('hr'), manage);
   }
   let editingId: string | null = null;
   function renderList() {
-    $('#snip-list').innerHTML = settings.snippets.map((s: Snippet) => `<li data-id="${esc(s.id)}"><span title="${esc(s.text)}">${esc(s.name)}</span><button data-a="edit">✎</button><button data-a="del">🗑</button></li>`).join('');
+    $('#snip-list').innerHTML = settings.snippets.map((s: Snippet) => `<li data-id="${esc(s.id)}"><span title="${esc(s.text)}">${esc(s.name)}</span><button type="button" data-a="edit">✎</button><button type="button" data-a="del">🗑</button></li>`).join('');
   }
   $('#snip-list').addEventListener('click', async e => {
     const b = (e.target as HTMLElement).closest('button'); if (!b) return;
     const id = b.closest('li')!.getAttribute('data-id')!; const s = settings.snippets.find((x: Snippet) => x.id === id);
-    if (b.dataset.a === 'del') await save(settings.snippets.filter((x: Snippet) => x.id !== id));
+    if (b.dataset.a === 'del') { if (editingId === id) editingId = null; await save(settings.snippets.filter((x: Snippet) => x.id !== id)); }
     else if (s) { editingId = id; ($('#snip-name') as HTMLInputElement).value = s.name; ($('#snip-text') as HTMLTextAreaElement).value = s.text; }
   });
   $('#snip-add').addEventListener('click', async () => {

@@ -1,6 +1,6 @@
 {
   "name": "termhub",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Tabbed multi-protocol terminal (SSH, SFTP, local, telnet, serial, RDP, VNC)",
   "main": "dist/main.js",
   "scripts": {
@@ -92,7 +92,8 @@
       "artifactName": "TermHub-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "TermHub-${version}-portable.${ext}"
+      "artifactName": "TermHub-${version}-portable.${ext}",
+      "unpackDirName": false
     },
     "publish": null
   }

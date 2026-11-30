@@ -18,14 +18,14 @@ const h = (tag: string, attrs: Record<string, any> = {}, ...kids: (Node | string
 const status = (t: string) => { $('#status').textContent = t; };
 
 // ---------------- tabs ----------------
-interface Tab { id: string; title: string; kind?: string; conn?: string; term?: Terminal; fit?: FitAddon; tabEl: HTMLElement; pane: HTMLElement; dead?: boolean; rfb?: any; sftp?: boolean; sftpPanel?: HTMLElement }
+interface Tab { id: string; title: string; kind?: string; conn?: string; term?: Terminal; fit?: FitAddon; tabEl: HTMLElement; pane: HTMLElement; dead?: boolean; closed?: boolean; rfb?: any; sftp?: boolean; sftpPanel?: HTMLElement }
 const tabs: Tab[] = [];
 let active: Tab | null = null;
 
 function activate(t: Tab) {
   active = t;
   api.setActive(t.conn ?? null);
-  ($('#btn-break') as HTMLButtonElement).disabled = t.kind !== 'serial';
+  ($('#btn-break') as HTMLButtonElement).disabled = t.kind !== 'serial' || !!t.dead;
   refreshFilesBtn();
   extras?.refreshLog();
   for (const x of tabs) { x.tabEl.classList.toggle('active', x === t); x.pane.classList.toggle('active', x === t); }
@@ -33,11 +33,22 @@ function activate(t: Tab) {
   requestAnimationFrame(() => { t.fit?.fit(); t.term?.focus(); });
 }
 function closeTab(t: Tab) {
+  t.closed = true;
   if (t.conn) api.close(t.conn);
   t.rfb?.disconnect(); t.term?.dispose();
   t.tabEl.remove(); t.pane.remove();
   tabs.splice(tabs.indexOf(t), 1);
-  if (active === t) { const n = tabs[tabs.length - 1]; n ? activate(n) : ($('#welcome').style.display = '', (active = null)); }
+  if (active === t) {
+    const n = tabs[tabs.length - 1];
+    if (n) activate(n);
+    else {
+      // last tab closed: nothing is active, so reset the toolbar (Files/Break/Log must not stay enabled)
+      active = null; api.setActive(null);
+      ($('#btn-break') as HTMLButtonElement).disabled = true;
+      refreshFilesBtn(); extras?.refreshLog();
+      $('#welcome').style.display = '';
+    }
+  }
 }
 function newTab(title: string): Tab {
   const t = { id: crypto.randomUUID(), title } as Tab;
@@ -49,11 +60,17 @@ function newTab(title: string): Tab {
   return t;
 }
 const byConn = (c: string) => tabs.find(t => t.conn === c);
+// A tab whose connection ended: mark it and, if it is the visible one, reset Files/Log/Break.
+function markDead(t: Tab) {
+  t.dead = true; t.tabEl.classList.add('dead');
+  if (t.sftpPanel) { t.sftpPanel.remove(); t.sftpPanel = undefined; t.fit?.fit(); }
+  if (t === active) { ($('#btn-break') as HTMLButtonElement).disabled = true; refreshFilesBtn(); extras?.refreshLog(); }
+}
 
 api.onData((c: string, d: string) => byConn(c)?.term?.write(highlight(d)));
 api.onClosed((c: string, why: string) => {
   const t = byConn(c); if (!t) return;
-  t.dead = true; t.tabEl.classList.add('dead');
+  markDead(t);
   t.term?.write(`\r\n\x1b[31m[${why}]\x1b[0m\r\n`);
   status(`${t.title}: ${why}`);
 });
@@ -63,6 +80,8 @@ function makeTerminal(t: Tab, host: HTMLElement) {
     theme: { background: '#1e1f22' }, allowProposedApi: true });
   const fit = new FitAddon(); term.loadAddon(fit); term.open(host);
   t.term = term; t.fit = fit;
+  // app shortcuts are handled by the document listener; xterm must not also type them into the device
+  term.attachCustomKeyEventHandler(e => !(e.ctrlKey && (e.key === 'Tab' || (e.shiftKey && ['T', 'W', 'A'].includes(e.key.toUpperCase())))));
   term.onData(d => {
     if (($('#multiexec') as HTMLInputElement).checked) { for (const x of tabs) if (x.conn && x.term && !x.dead) api.write(x.conn, d); }
     else if (t.conn && !t.dead) api.write(t.conn, d);
@@ -97,13 +116,18 @@ function makeSftp(t: Tab, panel: HTMLElement, onFail: (msg: string) => void) {
       if (first) onFail(msg); else status('SFTP: ' + msg);
     }
   };
-  const download = async (f: FileEntry) => { const p = await api.sftpDownload(t.conn, join(cwd, f.name)); if (p) status(`Downloaded ${f.name} → ${p}`); };
+  const download = async (f: FileEntry) => {
+    try { const p = await api.sftpDownload(t.conn, join(cwd, f.name)); if (p) status(`Downloaded ${f.name} → ${p}`); }
+    catch (e: any) { status(`SFTP download failed: ${cleanErr(e)}`); }
+  };
   const bar = h('div', { class: 'bar' },
     h('button', { title: 'Refresh', onclick: () => load(cwd) }, '⟳'),
-    h('button', { title: 'Upload', onclick: async () => { const n = await api.sftpUpload(t.conn, cwd); if (n.length) { status(`Uploaded ${n.join(', ')}`); load(cwd); } } }, '⬆ Upload'),
+    h('button', { title: 'Upload', onclick: async () => {
+      try { const n = await api.sftpUpload(t.conn, cwd); if (n.length) { status(`Uploaded ${n.join(', ')}`); load(cwd); } }
+      catch (e: any) { status(`SFTP upload failed: ${cleanErr(e)}`); load(cwd); } } }, '⬆ Upload'),
     h('button', { title: 'Download selected', onclick: () => sel && !sel.dir && download(sel) }, '⬇'),
-    h('button', { title: 'New folder', onclick: async () => { const n = await ask('New folder name'); if (n) { await api.sftpMkdir(t.conn, join(cwd, n)).catch((e: any) => status(e.message)); load(cwd); } } }, '＋📁'),
-    h('button', { title: 'Delete selected', onclick: async () => { if (sel && await confirmBox(`Delete ${sel.name}?`)) { await api.sftpDelete(t.conn, join(cwd, sel.name), sel.dir).catch((e: any) => status(e.message)); load(cwd); } } }, '🗑'));
+    h('button', { title: 'New folder', onclick: async () => { const n = await ask('New folder name'); if (n) { await api.sftpMkdir(t.conn, join(cwd, n)).catch((e: any) => status(`SFTP: ${cleanErr(e)}`)); load(cwd); } } }, '＋📁'),
+    h('button', { title: 'Delete selected', onclick: async () => { if (sel && await confirmBox(`Delete ${sel.name}?`)) { await api.sftpDelete(t.conn, join(cwd, sel.name), sel.dir).catch((e: any) => status(`SFTP: ${cleanErr(e)}`)); load(cwd); } } }, '🗑'));
   panel.append(bar, cwdEl, list);
   load('.');
 }
@@ -166,11 +190,13 @@ async function connect(s: Session) {
   status(`Connecting to ${s.name}…`);
   let r: OpenResult;
   for (let attempt = 0; ; attempt++) {
-    try { r = await api.open(s); break; }
+    try { r = await api.open(s); }
     catch (e: any) {
+      if (t.closed) return;                        // user closed the tab while it was connecting
       const msg = cleanErr(e);
-      // Wrong/missing login: offer to type it again (up to 3 times) instead of leaving the session stuck with a bad saved secret
-      if (s.kind === 'ssh' && !s.privateKeyPath && AUTH_FAILED.test(msg) && attempt < 3) {
+      // Wrong/missing login: offer to type it again (up to 3 times) instead of leaving the session stuck with a bad saved secret.
+      // A jump-host failure is not fixed by the target's password, so it is reported as is.
+      if (s.kind === 'ssh' && !s.privateKeyPath && AUTH_FAILED.test(msg) && !/^Jump host /.test(msg) && attempt < 3) {
         status(`${s.name}: ${msg}`);
         // the username may live in the shared credential rather than on the session
         let username: string | null | undefined = s.username
@@ -180,6 +206,7 @@ async function connect(s: Session) {
           if (!username) return failTab(t, s, msg);
         }
         const pw = await ask(`Login failed (${msg}).\nPassword for ${username}@${s.host} — Cancel to give up`, true);
+        if (t.closed) return;
         if (pw === null) return failTab(t, s, msg);
         s = { ...s, username, password: pw || undefined };
         const credId = orig.credentialId;
@@ -193,6 +220,8 @@ async function connect(s: Session) {
       }
       return failTab(t, s, msg);
     }
+    if (t.closed) { api.close(r.connId); return; } // opened after the tab was closed: don't leave a hidden live session
+    break;
   }
   attach(t, s, r);
   if (remember) await remember().catch((e: any) => status(`${s.name}: connected, but saving the login failed: ${cleanErr(e)}`));
@@ -213,8 +242,8 @@ function attach(t: Tab, s: Session, r: OpenResult) {
     const rfb = new RFB(box, r.wsUrl, { credentials: { password: r.vncPassword || '' } });
     rfb.scaleViewport = true; rfb.resizeSession = true; t.rfb = rfb;
     rfb.addEventListener('connect', () => status(`${s.name}: VNC connected`));
-    rfb.addEventListener('disconnect', () => { t.tabEl.classList.add('dead'); status(`${s.name}: VNC disconnected`); });
-    rfb.addEventListener('credentialsrequired', async () => { const p = await ask('VNC password'); rfb.sendCredentials({ password: p || '' }); });
+    rfb.addEventListener('disconnect', () => { markDead(t); status(`${s.name}: VNC disconnected`); });
+    rfb.addEventListener('credentialsrequired', async () => { const p = await ask('VNC password', true); rfb.sendCredentials({ password: p || '' }); });
     return;
   }
   t.sftp = !!r.sftp; // file panel is opened on demand with 📁 Files (network devices usually have no SFTP)
@@ -235,7 +264,7 @@ api.onAiOpened((s: Session, r: OpenResult) => {
   ($('#btn-break') as HTMLButtonElement).disabled = s.kind !== 'serial';
   attach(t, s, r); status(`AI agent opened ${s.name}`);
 });
-api.onAiClosed((c: string) => { const t = byConn(c); if (t) { t.dead = true; t.tabEl.classList.add('dead'); status(`AI agent closed ${t.title}`); } });
+api.onAiClosed((c: string) => { const t = byConn(c); if (t) { markDead(t); status(`AI agent closed ${t.title}`); } });
 api.onAiActivity((c: string, msg: string) => { const t = byConn(c); if (t) { t.term?.write(`\r\n\x1b[35m[${msg}]\x1b[0m\r\n`); status(`${t.title}: ${msg}`); } });
 
 // ---------------- sessions sidebar & editor ----------------
@@ -287,7 +316,7 @@ function renderFolder(node: FolderNode, depth: number, filtering: boolean): HTML
     out.push(h('li', { class: 'sess', style: pad(depth), 'data-id': s.id, ondblclick: () => connect(s),
       title: `${s.name}${s.host ? `\n${s.username ? s.username + '@' : ''}${s.host}${s.port ? ':' + s.port : ''}` : s.serialPath ? `\n${s.serialPath} @ ${s.baudRate ?? 9600}` : ''}\nDouble-click to connect` },
       h('span', { class: `k k-${s.kind}` }, KIND_LABEL[s.kind]), h('span', { class: 'sname' }, s.name),
-      h('span', { class: 'act' },
+      h('span', { class: 'act', ondblclick: (e: Event) => e.stopPropagation() },
         h('button', { title: 'Edit', onclick: (e: Event) => { e.stopPropagation(); edit(s); } }, '✎'),
         h('button', { title: 'Delete', onclick: async (e: Event) => { e.stopPropagation(); if (await confirmBox(`Delete session "${s.name}"?`)) { await api.deleteSession(s.id); refresh(); } } }, '🗑'))));
   return out;
@@ -312,6 +341,9 @@ const showFor = () => {
   const k = (form.elements.namedItem('kind') as HTMLSelectElement).value;
   form.querySelectorAll<HTMLElement>('[data-k]').forEach(l => (l.style.display = l.dataset.k!.split(' ').includes(k) ? '' : 'none'));
   const port = form.elements.namedItem('port') as HTMLInputElement; port.placeholder = String(DEF_PORT[k as Kind] ?? '');
+  // required only for the fields this kind actually uses (a hidden required field would block submit)
+  (form.elements.namedItem('host') as HTMLInputElement).required = ['ssh', 'telnet', 'rdp', 'vnc'].includes(k);
+  (form.elements.namedItem('serialPath') as HTMLInputElement).required = k === 'serial';
 };
 (form.elements.namedItem('kind') as HTMLSelectElement).addEventListener('change', showFor);
 let editing: Session | null = null;
@@ -331,9 +363,14 @@ async function edit(s?: Session) {
     if (!el || v == null || k === 'password' || k === 'passphrase') continue;
     if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v);
   }
+  // keep uncommon serial values (e.g. 4800 or 230400 from a MobaXterm import) instead of resetting them
+  for (const k of ['baudRate', 'dataBits'] as const) {
+    const sel = form.elements.namedItem(k) as HTMLSelectElement; const v = s?.[k];
+    if (v && ![...sel.options].some(o => o.value === String(v))) { sel.append(h('option', {}, String(v))); sel.value = String(v); }
+  }
   const ports: string[] = await api.serialPorts();
   $('#ports').replaceChildren(...ports.map(p => h('option', { value: p })));
-  showFor(); dlg.showModal();
+  dlg.returnValue = ''; showFor(); dlg.showModal();
 }
 dlg.addEventListener('close', async () => {
   if (dlg.returnValue !== 'save' && dlg.returnValue !== 'connect') return;
@@ -348,13 +385,18 @@ dlg.addEventListener('close', async () => {
     ...(kind === 'ssh' ? { jumpSessionId: f.jumpSessionId || undefined, tunnels: f.tunnels?.trim() || undefined } : {}),
     ...(kind === 'serial' ? { baudRate: Number(f.baudRate), dataBits: Number(f.dataBits) as 8, stopBits: Number(f.stopBits) as 1,
       parity: f.parity as Session['parity'], flowControl: f.flowControl as Session['flowControl'] } : {}) };
-  s.id = await api.saveSession(s);
+  const action = dlg.returnValue;
+  try { s.id = await api.saveSession(s); }
+  catch (e: any) { status(`Session not saved: ${cleanErr(e)}`); return; }
   openPath(s.folder); // make the saved session visible
   await refresh();
-  if (dlg.returnValue === 'connect') connect(s);
+  if (action === 'connect') connect(s.password ? s : sessions.find(x => x.id === s.id) ?? s);
 });
 
 $('#btn-new').addEventListener('click', () => edit());
+// Cancel/Close are plain buttons: Enter in a field must trigger the primary action, never Cancel
+document.querySelectorAll<HTMLButtonElement>('dialog button[data-close]').forEach(b =>
+  b.addEventListener('click', () => b.closest('dialog')!.close(b.dataset.close)));
 $('#btn-local').addEventListener('click', () => connect({ id: '', name: 'Local shell', folder: '', kind: 'local' }));
 $('#filter').addEventListener('input', refresh);
 $('#filter').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Escape') { ($('#filter') as HTMLInputElement).value = ''; refresh(); } });
@@ -403,11 +445,14 @@ function toggleFiles() {
   requestAnimationFrame(() => { t.fit?.fit(); if (t.term) api.resize(t.conn!, t.term.cols, t.term.rows); });
 }
 $('#btn-files').addEventListener('click', toggleFiles);
-$('#btn-break').addEventListener('click', () => { if (active?.conn && active.kind === 'serial') { api.sendBreak(active.conn); status(`${active.title}: BREAK sent`); active.term?.focus(); } });
+$('#btn-break').addEventListener('click', () => { if (active?.conn && active.kind === 'serial' && !active.dead) { api.sendBreak(active.conn); status(`${active.title}: BREAK sent`); active.term?.focus(); } });
 $('#btn-import').addEventListener('click', async () => {
   status('Importing from MobaXterm…');
-  let r = await api.importMoba(false);
-  if (!r?.file) r = await api.importMoba(true); // not auto-detected: let the user pick MobaXterm.ini
+  let r: any;
+  try {
+    r = await api.importMoba(false);
+    if (!r?.file) r = await api.importMoba(true); // not auto-detected: let the user pick MobaXterm.ini
+  } catch (e: any) { return status(`Import failed: ${cleanErr(e)}`); }
   if (!r) return status('Import cancelled');
   await refresh();
   const kinds = Object.entries(r.byKind).map(([k, n]) => `${n} ${k}`).join(', ');

@@ -73,7 +73,8 @@ export function initClaudePanel() {
   // switching provider applies immediately (starts a new conversation) so the key field targets the right account
   $('#cl-provider').addEventListener('change', async () => {
     if (busy) return refreshConfig();
-    setErr(); await api.assistant.setConfig({ provider: providerSel.value });
+    setErr(); ($('#cl-key') as HTMLInputElement).value = '';
+    await api.assistant.setConfig({ provider: providerSel.value });
     tools.clear(); aiMsg = null;
     await refreshConfig();
     log.replaceChildren(div('cl-empty', `Now using ${aiName}. New conversation started.`));
@@ -140,7 +141,10 @@ export function initClaudePanel() {
       }
       case 'notice': add(div('msg note', esc(ev.text))); break;
       case 'error': add(div('msg err', esc(ev.text))); if (/API key/i.test(ev.text)) settings.hidden = false; break;
-      case 'done': setBusy(false, ev.aborted ? 'Stopped' : ''); aiMsg = null; break;
+      case 'done':
+        setBusy(false, ev.aborted ? 'Stopped' : ''); aiMsg = null;
+        log.querySelectorAll('.approve:not(.done)').forEach(b => { b.classList.add('done'); b.querySelectorAll('button').forEach(x => ((x as HTMLButtonElement).disabled = true)); b.querySelector('b')!.textContent = 'Not applied (stopped)'; });
+        break;
     }
   });
 }

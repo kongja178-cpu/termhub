@@ -4,15 +4,15 @@
 
 | File | What it is | Direct download |
 |---|---|---|
-| `TermHub-Setup-0.1.1.exe` | Installer | [Download](https://github.com/kongja178-cpu/termhub/releases/download/v0.1.1/TermHub-Setup-0.1.1.exe) |
-| `TermHub-0.1.1-portable.exe` | No install, run anywhere | [Download](https://github.com/kongja178-cpu/termhub/releases/download/v0.1.1/TermHub-0.1.1-portable.exe) |
-| `SHA256SUMS.txt` | Checksums to verify the files | [Download](https://github.com/kongja178-cpu/termhub/releases/download/v0.1.1/SHA256SUMS.txt) |
+| `TermHub-Setup-0.1.2.exe` | Installer | [Download](https://github.com/kongja178-cpu/termhub/releases/download/v0.1.2/TermHub-Setup-0.1.2.exe) |
+| `TermHub-0.1.2-portable.exe` | No install, run anywhere | [Download](https://github.com/kongja178-cpu/termhub/releases/download/v0.1.2/TermHub-0.1.2-portable.exe) |
+| `SHA256SUMS.txt` | Checksums to verify the files | [Download](https://github.com/kongja178-cpu/termhub/releases/download/v0.1.2/SHA256SUMS.txt) |
 
 Newer versions: [latest release](https://github.com/kongja178-cpu/termhub/releases/latest) (all versions: [Releases](https://github.com/kongja178-cpu/termhub/releases)).
 
 ## Verify the file (recommended)
 ```
-certutil -hashfile TermHub-Setup-0.1.1.exe SHA256
+certutil -hashfile TermHub-Setup-0.1.2.exe SHA256
 ```
 The result must match the line for that file in `SHA256SUMS.txt`.
 

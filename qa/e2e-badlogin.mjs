@@ -82,6 +82,13 @@ check('C: …and connects', await waitTerm(/qa@testbox>/));
 await open('NoUser Box');
 check('D: saved session no longer asks', await noPrompt());
 
+// ---- E: after closing the last tab the toolbar resets (Files/Log/Break disabled) ----
+check('E: Files enabled on a connected SSH tab', !(await page.$eval('#btn-files', b => b.disabled)));
+while (await page.$('#tabs .tab .x')) { await page.click('#tabs .tab .x'); await page.waitForTimeout(150); }
+const tb = await page.evaluate(() => ['#btn-files', '#btn-log', '#btn-break'].map(s => document.querySelector(s).disabled));
+check('E: no tabs → Files, Log and Break are disabled', tb.every(Boolean), JSON.stringify(tb));
+check('E: welcome screen shown again', await page.isVisible('#welcome'));
+
 await app.close();
 const failed = results.filter(r => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);

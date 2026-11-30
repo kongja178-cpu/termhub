@@ -81,7 +81,7 @@ await page.click('#btn-settings');
 const credTxt = await page.textContent('#cred-list');
 check('settings lists credentials with usage and status', /QAcred/.test(credTxt) && /2 session\(s\)/.test(credTxt) && /password saved/.test(credTxt), credTxt.replace(/\s+/g, ' ').slice(0, 160));
 await page.screenshot({ path: path.join(OUT, '41-credentials-settings.png') });
-await page.click('#form-settings button[value=cancel]');
+await page.click('#form-settings button[data-close=cancel]');
 
 await app.close();
 const failed = results.filter(r => !r.ok);

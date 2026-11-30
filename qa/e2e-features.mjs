@@ -115,7 +115,7 @@ await page.fill('#snip-name', 'Uptime'); await page.fill('#snip-text', 'show ver
 await page.click('#snip-add');
 check('snippets saved', (await page.$$('#snip-list li')).length === 2);
 await shot('33-snippets-manage');
-await page.click('#dlg-snip button[value=close]');
+await page.click('#dlg-snip button[data-close=close]');
 await page.click('.tab:has-text("Router A")'); await page.waitForTimeout(300);
 await page.click('#btn-snip'); await page.click('#snip-menu button:has-text("Version check")');
 check('multi-line snippet runs line by line on the active tab', await waitTerm(/router#show version[\s\S]*QA-OS 1\.0[\s\S]*router#\s*$/m, 8000));

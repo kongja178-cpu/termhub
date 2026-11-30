@@ -82,7 +82,7 @@ await page.fill('#form input[name=name]', 'Branch switch console');
 await page.fill('#form input[name=folder]', 'Lab');
 await page.fill('#form input[name=serialPath]', 'COM3');
 await shot('session-dialog');
-await page.click('#form button[value=cancel]');
+await page.click('#form button[data-close=cancel]');
 
 // 5. settings: logging, highlighting, shared credentials
 await page.click('#btn-settings'); await page.waitForSelector('#dlg-settings[open]');

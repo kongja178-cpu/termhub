@@ -21,18 +21,39 @@ const APP_DIR = app.isPackaged ? (process.env.PORTABLE_EXECUTABLE_DIR || path.di
 const PORTABLE = fs.existsSync(path.join(APP_DIR, 'portable'));
 if (PORTABLE) app.setPath('userData', path.join(APP_DIR, 'data'));
 if (process.env.TERMHUB_USER_DATA) app.setPath('userData', process.env.TERMHUB_USER_DATA); // isolated profile (QA)
+// One instance per data folder: two instances would overwrite each other's sessions.json / control.json.
+if (!app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 let win: BrowserWindow | null = null;
 const send = (ch: string, ...a: unknown[]) => win?.webContents.send(ch, ...a);
+
+// ---------- JSON files: atomic writes; a damaged file is kept aside and never silently overwritten ----------
+const damaged = new Set<string>();
+function readJson<T>(file: string, fallback: T): T {
+  let txt: string;
+  try { txt = fs.readFileSync(file, 'utf8'); }
+  catch (e: any) { if (e?.code !== 'ENOENT') damaged.add(file); return fallback; } // locked/unreadable: a later write must not wipe it
+  try { const v = JSON.parse(txt) as T; damaged.delete(file); return v; }
+  catch {
+    if (!damaged.has(file)) { damaged.add(file); try { fs.copyFileSync(file, `${file}.corrupt-${Date.now()}`); } catch { /* best effort */ } }
+    return fallback;
+  }
+}
+function writeJson(file: string, v: unknown) {
+  if (damaged.has(file)) throw new Error(`${path.basename(file)} could not be read (damaged or locked), so it was not overwritten. A copy may be saved next to it as ${path.basename(file)}.corrupt-*. Fix or remove the file, then try again.`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(v, null, 2)); fs.renameSync(tmp, file);
+}
 
 // ---------- app settings ----------
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const defaultLogDir = () => (PORTABLE ? path.join(app.getPath('userData'), 'logs') : path.join(app.getPath('documents'), 'TermHub', 'logs'));
 export function readSettings(): Settings {
-  let j: Partial<Settings> = {};
-  try { j = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { /* defaults */ }
+  const j = readJson<Partial<Settings>>(settingsFile(), {});
   return { autoLog: j.autoLog ?? false, logDir: j.logDir || defaultLogDir(), highlight: j.highlight ?? true, snippets: j.snippets ?? [] };
 }
-const writeSettings = (s: Settings) => { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify(s, null, 2)); };
+const writeSettings = (s: Settings) => writeJson(settingsFile(), s);
 ipcMain.handle('settings:get', () => ({ ...readSettings(), portable: PORTABLE, dataDir: app.getPath('userData') }));
 ipcMain.handle('settings:set', (_e, p: Partial<Settings>) => { const s = { ...readSettings(), ...p }; writeSettings(s); return s; });
 ipcMain.handle('settings:pickLogDir', async () => {
@@ -49,6 +70,7 @@ export function startLog(id: string): string | null {
   const dir = readSettings().logDir; fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${m.name.replace(/[^\w.@-]+/g, '_').slice(0, 80)}_${stamp()}.log`);
   const stream = fs.createWriteStream(file, { flags: 'a' });
+  stream.on('error', () => stopLog(id)); // disk full / folder gone: stop logging, never crash the app
   stream.write(clean(m.log)); // include what was already on screen
   logs.set(id, { stream, file });
   return file;
@@ -66,11 +88,12 @@ const enc = (v?: string) => {
 };
 const dec = (v?: string) => {
   if (!v) return undefined;
-  if (v.startsWith('enc:')) return safeStorage.decryptString(Buffer.from(v.slice(4), 'base64'));
-  return Buffer.from(v.slice(4), 'base64').toString();
+  // data from another PC/Windows user can't be decrypted: treat it as "no saved secret" so the user is asked again
+  try { if (v.startsWith('enc:')) return safeStorage.decryptString(Buffer.from(v.slice(4), 'base64')); } catch { /* not decryptable here */ }
+  return undefined;
 };
-const readStore = (): Session[] => { try { return JSON.parse(fs.readFileSync(storeFile(), 'utf8')); } catch { return []; } };
-const writeStore = (s: Session[]) => { fs.mkdirSync(path.dirname(storeFile()), { recursive: true }); fs.writeFileSync(storeFile(), JSON.stringify(s, null, 2)); };
+const readStore = (): Session[] => readJson<Session[]>(storeFile(), []);
+const writeStore = (s: Session[]) => writeJson(storeFile(), s);
 
 ipcMain.handle('sessions:list', () => readStore().map(s => ({ ...s, password: undefined, passphrase: undefined, hasPassword: !!s.password })));
 ipcMain.handle('sessions:save', (_e, s: Session) => {
@@ -88,8 +111,8 @@ ipcMain.handle('sessions:delete', (_e, id: string) => { writeStore(readStore().f
 
 // ---------- shared credentials (one username/password used by many sessions) ----------
 const credFile = () => path.join(app.getPath('userData'), 'credentials.json');
-const readCreds = (): Credential[] => { try { return JSON.parse(fs.readFileSync(credFile(), 'utf8')); } catch { return []; } };
-const writeCreds = (c: Credential[]) => { fs.mkdirSync(path.dirname(credFile()), { recursive: true }); fs.writeFileSync(credFile(), JSON.stringify(c, null, 2)); };
+const readCreds = (): Credential[] => readJson<Credential[]>(credFile(), []);
+const writeCreds = (c: Credential[]) => writeJson(credFile(), c);
 export const credsPublic = () => {
   const use = new Map<string, number>(); for (const s of readStore()) if (s.credentialId) use.set(s.credentialId, (use.get(s.credentialId) || 0) + 1);
   return readCreds().map(c => ({ id: c.id, name: c.name, username: c.username, hasPassword: !!c.password, sessions: use.get(c.id) || 0 }));
@@ -128,14 +151,15 @@ export function importMoba(file?: string): { file: string | null; added: number;
   writeCreds(creds);
   const all = readStore(); let added = 0, updated = 0; const byKind: Record<string, number> = {};
   for (const { credRef, ...imp } of rep.imported) {
-    const s: Session = { ...imp, ...(credRef ? { username: undefined, credentialId: credIdByName.get(credRef) } : {}) };
+    const s0: Session = { ...imp, ...(credRef ? { username: undefined, credentialId: credIdByName.get(credRef) } : {}) };
+    const s = Object.fromEntries(Object.entries(s0).filter(([, v]) => v !== undefined)) as Session; // keep fields the user filled in
     byKind[s.kind] = (byKind[s.kind] || 0) + 1;
     // idempotent: same folder + name + kind is the same session; keep saved passwords
     const i = all.findIndex(x => x.name === s.name && x.folder === s.folder && x.kind === s.kind);
     if (i >= 0) {
       const o = all[i];
       // keep saved secrets only if the target is unchanged; otherwise a modified ini could redirect them
-      const same = o.host === s.host && (o.port || 0) === (s.port || 0) && (o.username || '') === (s.username || '') && (o.privateKeyPath || '') === (s.privateKeyPath || '');
+      const same = o.host === s.host && (o.port || 0) === (s.port || 0) && (o.username || '') === (s.username ?? o.username ?? '') && (o.privateKeyPath || '') === (s.privateKeyPath || '');
       all[i] = { ...o, ...s, id: o.id, password: same ? o.password : undefined, passphrase: same ? o.passphrase : undefined }; updated++;
     }
     else { all.push({ ...s, id: randomUUID() }); added++; }
@@ -183,12 +207,13 @@ function secrets(s: Session): Session {
   const stored = s.id ? readStore().find(x => x.id === s.id) : undefined;
   // the host/target always come from the store; a username typed at the prompt is only honoured when none is saved
   if (stored) s = { ...s, kind: stored.kind, host: stored.host, port: stored.port, username: stored.username || s.username, shell: stored.shell,
-    privateKeyPath: stored.privateKeyPath, serialPath: stored.serialPath, jumpSessionId: stored.jumpSessionId, tunnels: stored.tunnels, credentialId: stored.credentialId };
+    privateKeyPath: stored.privateKeyPath, serialPath: stored.serialPath, jumpSessionId: stored.jumpSessionId, tunnels: stored.tunnels, credentialId: stored.credentialId,
+    logToFile: stored.logToFile };
   const credId = s.credentialId ?? stored?.credentialId;
   const cred = credId ? readCreds().find(c => c.id === credId) : undefined;
   return { ...s,
     username: s.username || stored?.username || cred?.username,
-    password: s.password || dec(stored?.password) || dec(cred?.password),
+    password: s.password || (cred ? dec(cred.password) || dec(stored?.password) : dec(stored?.password)),
     passphrase: s.passphrase || dec(stored?.passphrase) };
 }
 
@@ -202,7 +227,7 @@ const LEGACY_ALGORITHMS = {
   hmac: { append: ['hmac-sha1', 'hmac-md5', 'hmac-sha1-96', 'hmac-md5-96'] },
 };
 const knownFile = () => path.join(app.getPath('userData'), 'known_hosts.json');
-const readKnown = (): Record<string, string> => { try { return JSON.parse(fs.readFileSync(knownFile(), 'utf8')); } catch { return {}; } };
+const readKnown = (): Record<string, string> => readJson<Record<string, string>>(knownFile(), {});
 const fingerprint = (key: Buffer) => 'SHA256:' + createHash('sha256').update(key).digest('base64').replace(/=+$/, '');
 const hostKeyQueue = new Map<string, Promise<boolean>>(); // one prompt per host at a time
 async function checkHostKey(host: string, port: number, key: Buffer): Promise<boolean> {
@@ -223,14 +248,15 @@ async function checkHostKey(host: string, port: number, key: Buffer): Promise<bo
         detail: `Someone could be intercepting the connection (man-in-the-middle), or the device was replaced or re-keyed.\n\nSaved:  ${known}\nNow:    ${fp}\n\nOnly accept if you know why the key changed.` });
       ok = r.response === 1;
     }
-    if (ok) { const all = readKnown(); all[id] = fp; fs.mkdirSync(path.dirname(knownFile()), { recursive: true }); fs.writeFileSync(knownFile(), JSON.stringify(all, null, 2)); }
+    if (ok) { const all = readKnown(); all[id] = fp; writeJson(knownFile(), all); }
     return ok;
   })().finally(() => hostKeyQueue.delete(id));
   hostKeyQueue.set(id, ask);
   return ask;
 }
 const sshConfig = (s: Session) => {
-  const cfg: any = { host: s.host, port: s.port || 22, username: s.username, keepaliveInterval: 15000, readyTimeout: 20000, tryKeyboard: true,
+  const firstUse = !readKnown()[`${s.host}:${s.port || 22}`];
+  const cfg: any = { host: s.host, port: s.port || 22, username: s.username, keepaliveInterval: 15000, readyTimeout: firstUse ? 120000 : 20000, tryKeyboard: true,
     algorithms: LEGACY_ALGORITHMS,
     hostVerifier: (key: Buffer, verify: (ok: boolean) => void) => { checkHostKey(s.host!, s.port || 22, key).then(verify, () => verify(false)); } };
   if (s.password) cfg.password = s.password;
@@ -294,7 +320,10 @@ function openSsh(id: string, s: Session): Promise<OpenResult> {
           resize: (cols, rows) => st.setWindow(rows, cols, 0, 0),
           close: () => c.end(),
           ssh: c,
-          sftp: () => (sftpP ??= new Promise((res, rej) => c.sftp((e, sf) => (e ? rej(e) : res(sf))))),
+          sftp: () => (sftpP ??= new Promise<SFTPWrapper>((res, rej) => c.sftp((e, sf) => {
+            if (e) { sftpP = undefined; return rej(e); }
+            sf.on('close', () => { sftpP = undefined; }); res(sf);
+          }))),
         });
         const info = [jump ? `Connected via jump host` : '', notes.length ? `Tunnels:\r\n  ${notes.join('\r\n  ')}` : ''].filter(Boolean).join('\r\n');
         resolve({ connId: id, sftp: true, info: info || undefined });
@@ -307,7 +336,7 @@ function openSsh(id: string, s: Session): Promise<OpenResult> {
 }
 
 function openLocal(id: string, s: Session, cols = 80, rows = 24): OpenResult {
-  const cmdline = s.shell || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/bash');
+  const cmdline = s.shell?.trim() || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/bash');
   const [shell, ...args] = cmdline.match(/"[^"]*"|\S+/g)!.map(a => a.replace(/^"|"$/g, ''));
   let pty: any;
   try { pty = require('@homebridge/node-pty-prebuilt-multiarch'); } catch { /* fall back below */ }
@@ -405,7 +434,7 @@ function openVnc(id: string, s: Session): Promise<OpenResult> {
       });
       wss.on('listening', () => {
         const port = (wss.address() as net.AddressInfo).port;
-        conns.set(id, { write: () => {}, resize: () => {}, close: () => wss.close() });
+        conns.set(id, { write: () => {}, resize: () => {}, close: () => { for (const c of wss.clients) c.terminate(); wss.close(); } });
         resolve({ connId: id, sftp: false, wsUrl: `ws://127.0.0.1:${port}/${token}`, vncPassword: s.password });
       });
     });
@@ -426,7 +455,10 @@ export async function openConn(raw: Session): Promise<OpenResult> {
       case 'vnc': return await openVnc(id, s);
       default: throw new Error('Unknown session type');
     }
-    if (s.logToFile || readSettings().autoLog) r.logFile = startLog(id) ?? undefined;
+    if (s.logToFile || readSettings().autoLog) {
+      try { r.logFile = startLog(id) ?? undefined; }
+      catch (e: any) { r.info = [r.info, `Logging is off: could not write to the log folder (${e.message})`].filter(Boolean).join('\r\n'); }
+    }
     return r;
   } catch (e) { metas.delete(id); throw e; }
 }
@@ -446,7 +478,8 @@ ipcMain.handle('sftp:list', async (_e, id: string, dir: string): Promise<{ cwd: 
   const sf = await sftpOf(id);
   const cwd = await p<string>(cb => sf.realpath(dir || '.', cb));
   const list = await p<any[]>(cb => sf.readdir(cwd, cb));
-  const entries = list.map(l => ({ name: l.filename, dir: l.longname.startsWith('d'), size: l.attrs.size, mtime: l.attrs.mtime * 1000 }))
+  const isDir = async (l: any) => l.longname.startsWith('d') || (l.longname.startsWith('l') && await p<any>(cb => sf.stat(path.posix.join(cwd, l.filename), cb)).then(a => a.isDirectory(), () => false));
+  const entries = (await Promise.all(list.map(async l => ({ name: l.filename, dir: await isDir(l), size: l.attrs.size, mtime: l.attrs.mtime * 1000 }))))
     .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
   return { cwd, entries };
 });

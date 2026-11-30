@@ -36,13 +36,13 @@ export function createMethods(d: Deps): Methods {
   // With autoPage, pager prompts (Cisco " --More-- ", Linux "(END)"/"--More--") are answered with a space.
   async function waitOutput(id: string, from: number, { idleMs = 700, timeoutMs = 15000, until, autoPage = false }: { idleMs?: number; timeoutMs?: number; until?: string; autoPage?: boolean }) {
     const m = meta(id); const re = until ? new RegExp(until, 'm') : null;
-    const t0 = Date.now(); let lastLen = -1; let lastChange = Date.now(); let paged = 0;
+    const t0 = Date.now(); let lastLen = -1; let lastChange = Date.now(); let paged = 0; let pagedAt = -1;
     for (;;) {
       const total = m.base + m.log.length;
       if (total !== lastLen) { lastLen = total; lastChange = Date.now(); }
       const text = clean(m.log.slice(Math.max(0, from - m.base)));
       const tail = text.slice(-200);
-      if (autoPage && /-+\s?More\s?-+\s*$/i.test(tail) && paged < 2000) { d.conns.get(id)?.write(' '); paged++; await sleep(150); continue; }
+      if (autoPage && total !== pagedAt && /-+\s?More\s?-+\s*$/i.test(tail) && paged < 2000) { d.conns.get(id)?.write(' '); pagedAt = total; paged++; await sleep(150); continue; }
       if (re && re.test(tail)) break;
       if (total > from && Date.now() - lastChange >= (re ? Math.max(idleMs, 4000) : idleMs)) break; // prompt regex didn't match: fall back to idle
       if (m.closed || Date.now() - t0 >= timeoutMs) break;
@@ -128,6 +128,9 @@ export function createMethods(d: Deps): Methods {
           return { ok: false, failedLine: line, error: r.output.trim(), transcript };
         }
         if (r.closed) return { ok: false, failedLine: line, error: `connection closed: ${r.closed}`, transcript };
+        if (/\[confirm\]|\[yes\/no\]|\(y\/n\)|\[y\/n\]|[Pp]assword:|[Uu]sername:/.test(r.prompt))
+          return { ok: false, failedLine: line, needsInput: r.prompt, error: `the device is asking a question after "${line}"; answer it with send_input, then send the remaining lines`, transcript };
+        if (r.timedOut) return { ok: false, failedLine: line, error: 'timed out waiting for the device prompt', transcript };
       }
       return { ok: true, transcript };
     },
