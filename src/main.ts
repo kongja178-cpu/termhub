@@ -180,7 +180,8 @@ const emitClosed = (id: string, why: string) => {
 function secrets(s: Session): Session {
   // an unsaved quick-connect arrives with plaintext; a stored one is looked up by id
   const stored = s.id ? readStore().find(x => x.id === s.id) : undefined;
-  if (stored) s = { ...s, kind: stored.kind, host: stored.host, port: stored.port, username: stored.username, shell: stored.shell,
+  // the host/target always come from the store; a username typed at the prompt is only honoured when none is saved
+  if (stored) s = { ...s, kind: stored.kind, host: stored.host, port: stored.port, username: stored.username || s.username, shell: stored.shell,
     privateKeyPath: stored.privateKeyPath, serialPath: stored.serialPath, jumpSessionId: stored.jumpSessionId, tunnels: stored.tunnels, credentialId: stored.credentialId };
   const credId = s.credentialId ?? stored?.credentialId;
   const cred = credId ? readCreds().find(c => c.id === credId) : undefined;

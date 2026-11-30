@@ -106,6 +106,10 @@ await shot('06-vnc');
 // ---- error paths ----
 await newSession({ kind: 'ssh', name: 'Bad password', folder: 'Lab', host: '127.0.0.1', port: 2222, username: 'qa', password: 'wrong' });
 await page.click('#dlg-connect');
+// a failed login now offers a retry prompt; Cancel gives up and shows the error in the tab
+await page.waitForSelector('dialog[open] input.ask[type=password]', { timeout: 30000 });
+check('SSH auth failure offers a retry prompt', /Login failed/.test(await page.textContent('dialog[open] p')));
+await page.click('dialog[open] button[type=button]');
 await page.waitForSelector('.pane.active .info', { timeout: 30000 });
 check('SSH auth failure shown to user', /authentication/i.test(await page.textContent('.pane.active .info')), await page.textContent('.pane.active .info'));
 await newSession({ kind: 'serial', name: 'Bogus COM', folder: 'Lab', serialPath: 'COM99' });

@@ -133,36 +133,74 @@ function confirmBox(label: string): Promise<boolean> {
 }
 
 // ---------------- connect ----------------
+const AUTH_FAILED = /authentication|all configured|permission denied|invalid username/i;
+const cleanErr = (e: any) => String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+
 async function connect(s: Session) {
+  const orig = s;                                  // record as listed (secrets are never sent to the renderer)
+  let remember: (() => Promise<void>) | undefined; // typed secrets are stored only AFTER the login worked, never before
   // Shared credential (e.g. imported from a MobaXterm "[CredentialName]" username): ask for its missing username/password once
   if (s.kind === 'ssh' && s.credentialId && !s.password) {
     const cred = (await api.creds()).find((c: any) => c.id === s.credentialId);
     if (cred && (!cred.username || !cred.hasPassword)) {
-      let username = cred.username;
+      let username: string | null | undefined = cred.username;
       if (!username) { username = await ask(`Username for credential "${cred.name}" (used by ${cred.sessions} sessions)`); if (!username) return; }
-      const pw = cred.hasPassword ? '' : await ask(`Password for ${username} — credential "${cred.name}", used by ${cred.sessions} sessions (saved encrypted, asked only once)`, true);
+      const pw = cred.hasPassword ? '' : await ask(`Password for ${username} — credential "${cred.name}", used by ${cred.sessions} sessions (saved encrypted after a successful login)`, true);
       if (pw === null) return;
-      await api.saveCred({ id: cred.id, name: cred.name, username, password: pw || undefined });
+      s = { ...s, username, password: pw || undefined };
+      remember = async () => { await api.saveCred({ id: cred.id, name: cred.name, username, password: pw || undefined }); refresh(); };
     }
   }
-  // Imported (or password-less) SSH sessions: ask once, then store encrypted
+  // Imported (or password-less) SSH sessions: ask once, store encrypted once the login worked
   else if (s.kind === 'ssh' && s.id && !(s as any).hasPassword && !s.privateKeyPath && !s.password) {
-    const pw = await ask(`Password for ${s.username ? s.username + '@' : ''}${s.host} (saved encrypted)`, true);
+    let username: string | null | undefined = s.username;
+    if (!username) { username = await ask(`Username for ${s.host}`); if (!username) return; }
+    const pw = await ask(`Password for ${username}@${s.host} (saved encrypted after a successful login)`, true);
     if (pw === null) return;
-    if (pw) { await api.saveSession({ ...s, password: pw }); s = { ...s, password: pw }; refresh(); }
+    s = { ...s, username, password: pw || undefined };
+    remember = async () => { await api.saveSession({ ...orig, username, password: pw || undefined }); refresh(); };
   }
   const t = newTab(s.name || s.kind);
   t.kind = s.kind;
   if (active === t) ($('#btn-break') as HTMLButtonElement).disabled = s.kind !== 'serial';
   status(`Connecting to ${s.name}…`);
   let r: OpenResult;
-  try { r = await api.open(s); }
-  catch (e: any) {
-    t.dead = true; t.tabEl.classList.add('dead');
-    t.pane.append(h('div', { class: 'info' }, `Connection failed: ${String(e.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`));
-    status(`${s.name}: failed`); return;
+  for (let attempt = 0; ; attempt++) {
+    try { r = await api.open(s); break; }
+    catch (e: any) {
+      const msg = cleanErr(e);
+      // Wrong/missing login: offer to type it again (up to 3 times) instead of leaving the session stuck with a bad saved secret
+      if (s.kind === 'ssh' && !s.privateKeyPath && AUTH_FAILED.test(msg) && attempt < 3) {
+        status(`${s.name}: ${msg}`);
+        // the username may live in the shared credential rather than on the session
+        let username: string | null | undefined = s.username
+          || (orig.credentialId ? (await api.creds()).find((c: any) => c.id === orig.credentialId)?.username : undefined);
+        if (!username || /invalid username/i.test(msg)) {
+          username = await ask(`Login failed (${msg}).\nUsername for ${s.host}`);
+          if (!username) return failTab(t, s, msg);
+        }
+        const pw = await ask(`Login failed (${msg}).\nPassword for ${username}@${s.host} — Cancel to give up`, true);
+        if (pw === null) return failTab(t, s, msg);
+        s = { ...s, username, password: pw || undefined };
+        const credId = orig.credentialId;
+        remember = async () => {
+          if (credId) { const c = (await api.creds()).find((x: any) => x.id === credId); if (c) await api.saveCred({ id: c.id, name: c.name, username, password: pw || undefined }); }
+          else if (orig.id) await api.saveSession({ ...orig, username, password: pw || undefined });
+          refresh();
+        };
+        status(`Connecting to ${s.name}…`);
+        continue;
+      }
+      return failTab(t, s, msg);
+    }
   }
   attach(t, s, r);
+  if (remember) await remember().catch((e: any) => status(`${s.name}: connected, but saving the login failed: ${cleanErr(e)}`));
+}
+function failTab(t: Tab, s: Session, msg: string) {
+  t.dead = true; t.tabEl.classList.add('dead');
+  t.pane.append(h('div', { class: 'info' }, `Connection failed: ${msg}`));
+  status(`${s.name}: failed`);
 }
 
 // Wire a tab to an already-open connection (used for user-opened and AI-opened sessions).
