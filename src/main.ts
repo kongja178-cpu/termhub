@@ -10,6 +10,7 @@ import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import type { Session, OpenResult, FileEntry, Settings, Credential } from './shared';
 import { startControlServer, createMethods, clean } from './control';
 import { initAssistant } from './assistant';
+import { parseTunnels } from './tunnels';
 let activeConn: string | null = null; // tab the user is looking at (for the assistant's "this device")
 ipcMain.on('ui:active', (_e, id: string | null) => { activeConn = id; });
 import { findMobaIni, parseMobaIni } from './moba-import';
@@ -238,15 +239,7 @@ const sshConfig = (s: Session) => {
 };
 const answerKbd = (c: Client, s: Session) => c.on('keyboard-interactive', (_n, _i, _l, prompts, finish) => finish(prompts.map(q => (/pass(word|code|phrase)?/i.test(q.prompt) ? s.password || '' : ''))));
 
-// "8080:10.0.0.5:80, 3390:host:3389" (optional leading "L:" and bind address are accepted)
-export function parseTunnels(spec?: string): { lport: number; host: string; rport: number }[] {
-  return (spec || '').split(/[,;\n]+/).map(x => x.trim().replace(/^L:/i, '')).filter(Boolean).map(t => {
-    const parts = t.split(':'); if (parts.length === 4) parts.shift(); // drop bind address
-    const [lport, host, rport] = parts;
-    if (!/^\d+$/.test(lport) || !host || !/^\d+$/.test(rport)) throw new Error(`Bad tunnel "${t}" (use localPort:host:remotePort)`);
-    return { lport: Number(lport), host, rport: Number(rport) };
-  });
-}
+export { parseTunnels };
 
 // Connect an ssh2 Client either directly or through a jump (bastion) session.
 function connectVia(c: Client, s: Session, onJumpReady: (j: Client) => void): Promise<void> {
