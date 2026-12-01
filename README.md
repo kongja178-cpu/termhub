@@ -12,6 +12,15 @@ Verify before running: `certutil -hashfile TermHub-Setup-0.1.2.exe SHA256` must 
 The exe is **not code-signed**, so SmartScreen may warn: *More info -> Run anyway*.
 This repository is published **read-only**: source is for reading and auditing; issues and pull requests are not accepted. Security reports: see `SECURITY.md`.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- Committers and reviewers: [kongja178-cpu](https://github.com/kongja178-cpu)
+- Approvers: [kongja178-cpu](https://github.com/kongja178-cpu)
+- Only binaries built by GitHub Actions from this repository are signed, and every release needs manual approval.
+- Privacy policy: see [PRIVACY.md](PRIVACY.md). This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
 ## Screenshots
 
 **AI assistant (any model: Claude, OpenAI, Gemini, DeepSeek, local Ollama, …).** It finds the device, opens it in a 🤖 tab you can watch, runs show commands, and asks before any config change.
