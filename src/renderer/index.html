@@ -117,7 +117,7 @@
         <label data-k="serial">Parity<select name="parity"><option value="none">None</option><option value="even">Even</option><option value="odd">Odd</option><option value="mark">Mark</option><option value="space">Space</option></select></label>
         <label data-k="serial">Stop bits<select name="stopBits"><option>1</option><option>2</option></select></label>
         <label data-k="serial">Flow control<select name="flowControl"><option value="none">None</option><option value="rtscts">RTS/CTS</option><option value="xonxoff">XON/XOFF</option></select></label>
-        <label data-k="local">Shell<input name="shell" placeholder="powershell.exe / cmd.exe / wsl.exe"></label>
+        <label data-k="local">Shell<input name="shell" placeholder="powershell.exe / wsl.exe (Windows) · /bin/zsh (macOS)"></label>
         <label data-k="ssh">Jump host (bastion)<select name="jumpSessionId"><option value="">— direct —</option></select></label>
         <label data-k="ssh">Port forwards<input name="tunnels" placeholder="8080:10.0.0.5:80, 3390:srv:3389"></label>
         <label data-k="ssh telnet serial local" class="chk"><input type="checkbox" name="logToFile"> Always log this session to a file</label>

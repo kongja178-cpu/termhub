@@ -83,7 +83,7 @@ export function initClaudePanel() {
   $('#btn-claude').addEventListener('click', () => toggle());
   $('#cl-close').addEventListener('click', () => toggle(false));
   $('#cl-gear').addEventListener('click', () => { settings.hidden = !settings.hidden; if (!settings.hidden) refreshConfig(); });
-  document.addEventListener('keydown', e => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'a') { e.preventDefault(); toggle(); } });
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') { e.preventDefault(); toggle(); } });
   settings.addEventListener('submit', async e => {
     e.preventDefault();
     const key = ($('#cl-key') as HTMLInputElement).value;

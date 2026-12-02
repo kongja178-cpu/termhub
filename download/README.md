@@ -20,6 +20,10 @@ The result must match the line for that file in `SHA256SUMS.txt`.
 The app is **not code-signed yet**, so Windows may warn. Click **More info -> Run anyway**.
 Only do this for files you downloaded from this repository's Releases page and verified with the checksum.
 
+## Code signing policy
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+Committers, reviewers and approvers: [kongja178-cpu](https://github.com/kongja178-cpu). Privacy policy: [PRIVACY.md](../PRIVACY.md).
+
 ## Notes
 - Your sessions and saved passwords stay on your PC (encrypted, per Windows user); nothing is uploaded.
 - Add your own API key in Settings if you want the AI assistant.
