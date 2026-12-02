@@ -17,7 +17,8 @@
     "qa:layout": "node build.mjs && node qa/e2e-layout.mjs",
     "qa:security": "node build.mjs && node qa/e2e-security.mjs",
     "icon": "node scripts/make-icon.mjs",
-    "dist": "node build.mjs && electron-builder --win nsis portable"
+    "dist": "node build.mjs && electron-builder --win nsis portable",
+    "dist:mac": "node build.mjs && electron-builder --mac dmg zip --x64 --arm64"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",
@@ -81,6 +82,16 @@
         "portable"
       ],
       "artifactName": "TermHub-${version}-${arch}-${target}.${ext}"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "identity": null,
+      "artifactName": "TermHub-${version}-mac-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,

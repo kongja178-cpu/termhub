@@ -81,7 +81,7 @@ function makeTerminal(t: Tab, host: HTMLElement) {
   const fit = new FitAddon(); term.loadAddon(fit); term.open(host);
   t.term = term; t.fit = fit;
   // app shortcuts are handled by the document listener; xterm must not also type them into the device
-  term.attachCustomKeyEventHandler(e => !(e.ctrlKey && (e.key === 'Tab' || (e.shiftKey && ['T', 'W', 'A'].includes(e.key.toUpperCase())))));
+  term.attachCustomKeyEventHandler(e => !((e.ctrlKey || e.metaKey) && (e.key === 'Tab' || (e.shiftKey && ['T', 'W', 'A'].includes(e.key.toUpperCase())))));
   term.onData(d => {
     if (($('#multiexec') as HTMLInputElement).checked) { for (const x of tabs) if (x.conn && x.term && !x.dead) api.write(x.conn, d); }
     else if (t.conn && !t.dead) api.write(t.conn, d);
@@ -464,8 +464,8 @@ $('#multiexec').addEventListener('change', e => {
   status(on ? 'Multi-exec ON: keystrokes go to every open terminal tab' : 'Multi-exec off');
 });
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey && e.shiftKey && e.key === 'T') { e.preventDefault(); $('#btn-local').click(); }
-  if (e.ctrlKey && e.shiftKey && e.key === 'W' && active) { e.preventDefault(); closeTab(active); }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toUpperCase() === 'T') { e.preventDefault(); $('#btn-local').click(); }
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toUpperCase() === 'W' && active) { e.preventDefault(); closeTab(active); }
   if (e.ctrlKey && e.key === 'Tab' && tabs.length > 1 && active) { e.preventDefault(); activate(tabs[(tabs.indexOf(active) + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length]); }
 });
 refresh();

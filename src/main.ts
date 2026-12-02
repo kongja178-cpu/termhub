@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, Menu } from 'electron';
 import { Client, SFTPWrapper } from 'ssh2';
 import * as net from 'node:net';
 import * as fs from 'node:fs';
@@ -83,7 +83,7 @@ ipcMain.handle('conn:logState', (_e, id: string) => ({ on: logs.has(id), file: l
 const storeFile = () => path.join(app.getPath('userData'), 'sessions.json');
 const enc = (v?: string) => {
   if (!v) return undefined;
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows encryption (DPAPI) is not available, so the password was not saved. It is never stored in plain text.');
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('OS encryption (Windows DPAPI / macOS Keychain) is not available, so the password was not saved. It is never stored in plain text.');
   return 'enc:' + safeStorage.encryptString(v).toString('base64');
 };
 const dec = (v?: string) => {
@@ -514,6 +514,12 @@ app.whenReady().then(() => {
   win.webContents.on('will-navigate', e => e.preventDefault());
   win.webContents.on('will-attach-webview', e => e.preventDefault());
   win.setMenuBarVisibility(false);
+  // macOS needs an app menu for Cmd+C/V/A/Q/H/M to work; Windows keeps the menu bar hidden.
+  if (process.platform === 'darwin') {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' },
+    ]));
+  }
   win.loadFile(path.join(__dirname, 'index.html'));
   const methods = createMethods({ conns, metas, openConn, sessionsPublic, notifyUi, sftpOf, serialList, importMoba });
   if (process.env.TERMHUB_NO_AI !== '1') startControlServer(app.getPath('userData'), methods).catch(e => console.error('control server:', e));

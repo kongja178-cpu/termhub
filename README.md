@@ -6,11 +6,21 @@ A tabbed terminal for Windows in the style of MobaXterm. It supports SSH, SFTP, 
 
 ## Download (Windows)
 **Easy download:** see the [`download/`](download/) folder for direct links and checksums.
-The `.exe` files are **Windows-only** (Windows 10/11, 64-bit). They do not run on macOS or Linux; there, build from source (see below).
+The `.exe` files are **Windows-only** (Windows 10/11, 64-bit). For macOS see the next section.
 Get **TermHub-Setup-0.1.2.exe** (installer) or **TermHub-0.1.2-portable.exe** plus `SHA256SUMS.txt` from the [latest Release](../../releases/latest).
 Verify before running: `certutil -hashfile TermHub-Setup-0.1.2.exe SHA256` must match `SHA256SUMS.txt`.
 The exe is **not code-signed**, so SmartScreen may warn: *More info -> Run anyway*.
 This repository is published **read-only**: source is for reading and auditing; issues and pull requests are not accepted. Security reports: see `SECURITY.md`.
+
+## Install on macOS (Apple Silicon and Intel)
+Build on a Mac (needs Node.js 24+ and Xcode command line tools: `xcode-select --install`):
+```
+git clone https://github.com/kongja178-cpu/termhub.git && cd termhub
+npm ci
+npm run dist:mac   # release/TermHub-<version>-mac-arm64.dmg and -x64.dmg (+ .zip)
+```
+Or run without packaging: `npm start`. Alternatively, run the **Build macOS** GitHub Actions workflow and download the `TermHub-macOS` artifact.
+The app is **not code-signed or notarized**. After copying it to Applications, run `xattr -dr com.apple.quarantine /Applications/TermHub.app` (or right-click -> Open) the first time. Passwords are encrypted with the macOS Keychain via Electron `safeStorage`. Shortcuts accept `Cmd` as well as `Ctrl`. RDP launch (mstsc) and MobaXterm registry import are Windows-only; use SSH/VNC/local shell on macOS. Local shell defaults to `$SHELL`.
 
 ## Code signing policy
 

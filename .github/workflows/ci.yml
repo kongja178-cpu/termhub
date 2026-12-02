@@ -15,8 +15,11 @@ concurrency:
 
 jobs:
   check:
-    # TermHub ships for Windows only (node-pty/ConPTY, DPAPI, mstsc), so test there.
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
