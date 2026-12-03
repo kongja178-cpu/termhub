@@ -18,7 +18,7 @@ const h = (tag: string, attrs: Record<string, any> = {}, ...kids: (Node | string
 const status = (t: string) => { $('#status').textContent = t; };
 
 // ---------------- tabs ----------------
-interface Tab { id: string; title: string; kind?: string; conn?: string; term?: Terminal; fit?: FitAddon; tabEl: HTMLElement; pane: HTMLElement; dead?: boolean; closed?: boolean; rfb?: any; sftp?: boolean; sftpPanel?: HTMLElement }
+interface Tab { id: string; title: string; kind?: string; conn?: string; term?: Terminal; fit?: FitAddon; tabEl: HTMLElement; pane: HTMLElement; dead?: boolean; closed?: boolean; rfb?: any; sftp?: boolean; sftpPanel?: HTMLElement; orig?: Session; retryEl?: HTMLElement }
 const tabs: Tab[] = [];
 let active: Tab | null = null;
 
@@ -62,9 +62,25 @@ function newTab(title: string): Tab {
 const byConn = (c: string) => tabs.find(t => t.conn === c);
 // A tab whose connection ended: mark it and, if it is the visible one, reset Files/Log/Break.
 function markDead(t: Tab) {
-  t.dead = true; t.tabEl.classList.add('dead');
+  t.dead = true; t.tabEl.classList.add('dead'); showRetry(t);
   if (t.sftpPanel) { t.sftpPanel.remove(); t.sftpPanel = undefined; t.fit?.fit(); }
   if (t === active) { ($('#btn-break') as HTMLButtonElement).disabled = true; refreshFilesBtn(); extras?.refreshLog(); }
+}
+
+// Dead tab: offer to reopen the same session in the same tab.
+function showRetry(t: Tab) {
+  if (!t.orig || t.closed || t.retryEl) return;
+  const btn = h('button', { class: 'retry-btn', title: 'Reconnect this session', onclick: () => { connect(t.orig!, t); } }, '↻ Reconnect');
+  t.retryEl = h('div', { class: 'retry' }, h('span', {}, 'Session disconnected'), btn);
+  t.pane.append(t.retryEl);
+}
+// Reset a dead tab so connect() can reuse it.
+function resetTab(t: Tab) {
+  try { t.rfb?.disconnect(); } catch { /* already gone */ }
+  t.rfb = undefined; t.term?.dispose(); t.term = undefined; t.fit = undefined;
+  if (t.conn) api.close(t.conn);
+  t.conn = undefined; t.sftpPanel = undefined; t.sftp = false; t.retryEl = undefined;
+  t.pane.replaceChildren(); t.dead = false; t.tabEl.classList.remove('dead');
 }
 
 api.onData((c: string, d: string) => byConn(c)?.term?.write(highlight(d)));
@@ -81,7 +97,7 @@ function makeTerminal(t: Tab, host: HTMLElement) {
   const fit = new FitAddon(); term.loadAddon(fit); term.open(host);
   t.term = term; t.fit = fit;
   // app shortcuts are handled by the document listener; xterm must not also type them into the device
-  term.attachCustomKeyEventHandler(e => !((e.ctrlKey || e.metaKey) && (e.key === 'Tab' || (e.shiftKey && ['T', 'W', 'A'].includes(e.key.toUpperCase())))));
+  term.attachCustomKeyEventHandler(e => !((e.ctrlKey || e.metaKey) && (e.key === 'Tab' || (e.shiftKey && ['T', 'W', 'A', 'B'].includes(e.key.toUpperCase())))));
   term.onData(d => {
     if (($('#multiexec') as HTMLInputElement).checked) { for (const x of tabs) if (x.conn && x.term && !x.dead) api.write(x.conn, d); }
     else if (t.conn && !t.dead) api.write(t.conn, d);
@@ -160,7 +176,7 @@ function confirmBox(label: string): Promise<boolean> {
 const AUTH_FAILED = /authentication|all configured|permission denied|invalid username/i;
 const cleanErr = (e: any) => String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
-async function connect(s: Session) {
+async function connect(s: Session, reuse?: Tab) {
   const orig = s;                                  // record as listed (secrets are never sent to the renderer)
   let remember: (() => Promise<void>) | undefined; // typed secrets are stored only AFTER the login worked, never before
   // Shared credential (e.g. imported from a MobaXterm "[CredentialName]" username): ask for its missing username/password once
@@ -184,7 +200,10 @@ async function connect(s: Session) {
     s = { ...s, username, password: pw || undefined };
     remember = async () => { await api.saveSession({ ...orig, username, password: pw || undefined }); refresh(); };
   }
-  const t = newTab(s.name || s.kind);
+  if (reuse?.closed) return;
+  const t = reuse ?? newTab(s.name || s.kind);
+  if (reuse) { resetTab(t); activate(t); }
+  t.orig = orig;
   t.kind = s.kind;
   if (active === t) ($('#btn-break') as HTMLButtonElement).disabled = s.kind !== 'serial';
   status(`Connecting to ${s.name}…`);
@@ -229,6 +248,7 @@ async function connect(s: Session) {
 function failTab(t: Tab, s: Session, msg: string) {
   t.dead = true; t.tabEl.classList.add('dead');
   t.pane.append(h('div', { class: 'info' }, `Connection failed: ${msg}`));
+  showRetry(t);
   status(`${s.name}: failed`);
 }
 
@@ -423,6 +443,16 @@ function makeSplitter(split: HTMLElement, panel: HTMLElement, key: string, edge:
 }
 makeSplitter($('#splitter'), $('#sidebar'), 'termhub.sidebarWidth', 'left', 180, 300);
 makeSplitter($('#splitter-ai'), $('#claude'), 'termhub.aiWidth', 'right', 280, 380);
+// Hide/show the sessions sidebar (remembered) to give the terminal more room.
+const SIDEBAR_HIDDEN = 'termhub.sidebarHidden';
+function setSidebar(show: boolean) {
+  $('#sidebar').hidden = !show; $('#splitter').hidden = !show;
+  const b = $('#btn-sidebar'); b.classList.toggle('on', show); b.setAttribute('aria-pressed', String(show));
+  try { localStorage.setItem(SIDEBAR_HIDDEN, show ? '' : '1'); } catch { /* storage unavailable */ }
+  requestAnimationFrame(() => active?.fit?.fit());
+}
+try { if (localStorage.getItem(SIDEBAR_HIDDEN)) setSidebar(false); else $('#btn-sidebar').classList.add('on'); } catch { /* ignore */ }
+$('#btn-sidebar').addEventListener('click', () => setSidebar(!!$('#sidebar').hidden));
 $('#btn-expand').addEventListener('click', () => setAllFolders(true));
 $('#btn-collapse').addEventListener('click', () => setAllFolders(false));
 // ---- 📁 Files: SFTP side panel for the active SSH tab, hidden until asked for ----
@@ -464,6 +494,7 @@ $('#multiexec').addEventListener('change', e => {
   status(on ? 'Multi-exec ON: keystrokes go to every open terminal tab' : 'Multi-exec off');
 });
 document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toUpperCase() === 'B') { e.preventDefault(); setSidebar(!!$('#sidebar').hidden); }
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toUpperCase() === 'T') { e.preventDefault(); $('#btn-local').click(); }
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toUpperCase() === 'W' && active) { e.preventDefault(); closeTab(active); }
   if (e.ctrlKey && e.key === 'Tab' && tabs.length > 1 && active) { e.preventDefault(); activate(tabs[(tabs.indexOf(active) + (e.shiftKey ? tabs.length - 1 : 1)) % tabs.length]); }

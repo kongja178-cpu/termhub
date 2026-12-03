@@ -36,7 +36,7 @@ fs.writeFileSync(path.join(PROFILE, 'settings.json'), JSON.stringify({ autoLog: 
 const LOG = path.join(os.tmpdir(), 'termhub-shots-mock.jsonl');
 const mock = spawn(process.execPath, [path.join(ROOT, 'qa', 'mock-deepseek.mjs')], { cwd: ROOT, env: { ...process.env, MOCK_LOG: LOG, MOCK_DEVICE: 'CORE-RTR-01', MOCK_DESC: 'UPLINK-ISP-B' }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
-const env = { ...process.env, TERMHUB_USER_DATA: PROFILE, TERMHUB_QA_TRUST_NEW_HOSTS: '1', TERMHUB_DEEPSEEK_BASE_URL: 'http://127.0.0.1:18082', TERMHUB_NO_AI: '1' };
+const env = { ...process.env, TERMHUB_USER_DATA: PROFILE, TERMHUB_QA_TRUST_NEW_HOSTS: '1', TERMHUB_DEEPSEEK_BASE_URL: 'http://127.0.0.1:18082' };
 delete env.ELECTRON_RUN_AS_NODE;
 const app = await electron.launch({ ...LAUNCH, env });
 const page = await app.firstWindow();
@@ -89,6 +89,30 @@ await page.click('#btn-settings'); await page.waitForSelector('#dlg-settings[ope
 await page.waitForSelector('#cred-list li');
 await page.evaluate(() => { document.querySelector('#set-data').textContent = 'Data folder: %APPDATA%\\termhub'; });
 await shot('settings');
+
+await page.keyboard.press('Escape');
+
+// 6. MCP: an external AI client drives TermHub through the control API; its tab shows up as 🤖
+const ctl = JSON.parse(fs.readFileSync(path.join(PROFILE, 'control.json'), 'utf8'));
+const rpc = async (method, params) => (await (await fetch(`http://127.0.0.1:${ctl.port}/rpc`, {
+  method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ctl.token}` }, body: JSON.stringify({ method, params }) })).json()).result;
+const conn = await rpc('open_session', { name: 'CORE-RTR-01' });
+await rpc('run_command', { connId: conn.connId, command: 'show version | include uptime' });
+await page.waitForSelector('.tab:has-text("🤖")');
+await shot('mcp-ai-tab');
+
+// 7. sessions panel hidden: more room for the terminal
+await page.click('#btn-sidebar'); await shot('sidebar-hidden'); await page.click('#btn-sidebar');
+
+// 8. dead session: Reconnect button (unreachable host -> failed tab)
+await page.evaluate(() => (document.querySelector('#filter')).focus());
+await page.evaluate(() => document.querySelectorAll('.tab').forEach(t => t.querySelector('.x')?.click()));
+await page.click('#btn-new'); await page.waitForSelector('#dlg[open]');
+await page.selectOption('#form select[name=kind]', 'telnet');
+await page.fill('#form input[name=name]', 'Unreachable switch'); await page.fill('#form input[name=host]', '127.0.0.1'); await page.fill('#form input[name=port]', '1');
+await page.click('#dlg-connect');
+await page.waitForSelector('.retry-btn', { timeout: 15000 });
+await shot('reconnect');
 
 await app.close(); mock.kill();
 console.log('done');
