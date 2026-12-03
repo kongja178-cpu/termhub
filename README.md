@@ -214,6 +214,25 @@ Any MCP-capable AI client (Claude Code, Claude Desktop, Cursor, and others) can 
 
 ![A tab opened by an AI client over MCP, marked with the robot icon](docs/screenshots/mcp-ai-tab.png)
 
+### Using it
+
+Talk to your AI client normally; it picks the tools itself. Example prompts:
+
+| You say | What happens |
+|---|---|
+| "List my TermHub sessions" | `list_sessions` returns names, folders and types (never passwords) |
+| "Open CORE-RTR-01 and show interface status" | `open_session` opens a 🤖 tab, `run_command` runs the command and returns its output |
+| "On the tab I have open, set Gi0/2 description UPLINK and no shut" | `list_connections` finds your tab, `send_config_lines` applies the lines |
+| "Console into COM6 and send a BREAK" | `send_break` for ROMMON / password recovery |
+| "Download /var/log/syslog from DC-SW-01" | `sftp_download` (also `sftp_list`, `sftp_read_file`, `sftp_upload`) |
+| "Close the connection when you are done" | `close_connection` |
+
+Good to know:
+- The AI works in the same tabs you see, so you can read along, type in the tab, or close it to stop the AI.
+- Sessions that need a password must already have it saved in TermHub (or use a key); the AI never sees or asks for passwords.
+- Review config changes before you let the AI run them; tell it "show me the commands first" if you want to approve each change.
+- Several clients can connect at once, and all of them act on the one running TermHub window.
+
 Available tools: `list_sessions`, `list_connections`, `open_session`, `run_command`, `read_output`, `send_input`, `send_config_lines`, `send_break`, `close_connection`, `list_serial_ports`, `import_mobaxterm`, `sftp_list`, `sftp_read_file`, `sftp_write_file`, `sftp_upload`, `sftp_download`.
 
 Troubleshooting:
