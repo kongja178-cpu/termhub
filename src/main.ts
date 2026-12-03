@@ -25,7 +25,8 @@ if (process.env.TERMHUB_USER_DATA) app.setPath('userData', process.env.TERMHUB_U
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 let win: BrowserWindow | null = null;
-const send = (ch: string, ...a: unknown[]) => win?.webContents.send(ch, ...a);
+// the window (or its renderer) may already be gone while sessions are still emitting data during shutdown
+const send = (ch: string, ...a: unknown[]) => { if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(ch, ...a); };
 
 // ---------- JSON files: atomic writes; a damaged file is kept aside and never silently overwritten ----------
 const damaged = new Set<string>();
@@ -525,4 +526,5 @@ app.whenReady().then(() => {
   if (process.env.TERMHUB_NO_AI !== '1') startControlServer(app.getPath('userData'), methods).catch(e => console.error('control server:', e));
   initAssistant(app.getPath('userData'), methods, () => win, () => activeConn);
 });
+app.on('before-quit', () => { for (const c of conns.values()) { try { c.close(); } catch { /* already closed */ } } });
 app.on('window-all-closed', () => { for (const c of conns.values()) c.close(); app.quit(); });

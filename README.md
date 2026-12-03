@@ -51,6 +51,18 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 ![Settings dialog with saved credentials](docs/screenshots/settings.png)
 
+### Reconnect after a timeout
+
+When a session drops (idle timeout, network loss, failed login), its tab turns red and shows a **↻ Reconnect** button. One click reopens the same session in the same tab; saved logins are reused and a missing password is asked again.
+
+![Disconnected tab with the Reconnect button](docs/screenshots/reconnect.png)
+
+### Hide the sessions panel
+
+**☰ Sessions** in the toolbar (or `Ctrl+Shift+B`) hides the session list so the terminal gets the full width. The choice is remembered.
+
+![Terminal with the sessions panel hidden](docs/screenshots/sidebar-hidden.png)
+
 The screenshots use demo data. Regenerate them with `node qa/readme-shots.mjs` while `npm run qa:servers` is running.
 
 ## Install (Windows)
@@ -190,6 +202,24 @@ Opening Claude Code inside this folder also picks it up from `.mcp.json`.
 ```
 
 Any MCP-capable AI client (Claude Code, Claude Desktop, Cursor, and others) can use this server.
+
+### Connect an AI client step by step
+
+1. **Start TermHub** and leave the window open. The MCP server only works while the app runs (it reads `%APPDATA%\termhub\control.json` on Windows, `~/Library/Application Support/termhub/control.json` on macOS, `~/.config/termhub/control.json` on Linux).
+2. **Register the server** in your client:
+   - Claude Code: `claude mcp add --scope user termhub -- node "C:\path\to\termhub\mcp\termhub-mcp.mjs"` (run `npm install` once in the repo first).
+   - Claude Desktop, Cursor and other clients: add the same `command`/`args` block as the JSON example above to the client's MCP config file, then restart the client.
+3. **Check the connection.** In Claude Code run `/mcp` and look for `termhub` as connected, or `claude mcp list`. Then ask: *"List my TermHub sessions."*
+4. **Ask for work**, for example *"Open CORE-RTR-01 and show the interface status."* The session opens as a 🤖 tab, so you can watch the commands and type into it yourself.
+
+![A tab opened by an AI client over MCP, marked with the robot icon](docs/screenshots/mcp-ai-tab.png)
+
+Available tools: `list_sessions`, `list_connections`, `open_session`, `run_command`, `read_output`, `send_input`, `send_config_lines`, `send_break`, `close_connection`, `list_serial_ports`, `import_mobaxterm`, `sftp_list`, `sftp_read_file`, `sftp_write_file`, `sftp_upload`, `sftp_download`.
+
+Troubleshooting:
+- *"TermHub is not running"*: start the app; if you set `TERMHUB_NO_AI=1` the control API is off.
+- Custom profile folder: set `TERMHUB_CONTROL_FILE` to the path of that profile's `control.json` in the client's `env`.
+- The token in `control.json` is private. Do not copy it into configs or share it.
 
 The TermHub window must be running. Every session the AI opens appears as a 🤖 tab, so you can watch it work and take over.
 

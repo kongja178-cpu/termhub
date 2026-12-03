@@ -135,3 +135,7 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 #cl-settings .hint.err { color: #ffb4ad; }
 #cl-settings input[readonly] { color: var(--mute); }
 body:not([data-ready]) #toolbar button, body:not([data-ready]) #toolbar input { pointer-events: none; opacity: .55; }
+
+#sidebar[hidden], #splitter[hidden] { display: none; }
+#btn-sidebar.on { background: var(--acc); color: #fff; }
+.retry { position: absolute; top: 8px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--bad); border-radius: 6px; color: var(--bad); font-size: 12px; }
