@@ -488,6 +488,18 @@ $('#btn-import').addEventListener('click', async () => {
   const kinds = Object.entries(r.byKind).map(([k, n]) => `${n} ${k}`).join(', ');
   status(`Imported from ${r.file}: ${r.added} new, ${r.updated} updated (${kinds})${r.skipped.length ? `, ${r.skipped.length} skipped` : ''}. Passwords are asked on first connect.`);
 });
+$('#btn-import-crt').addEventListener('click', async () => {
+  status('Importing from SecureCRT…');
+  let r: any;
+  try {
+    r = await api.importSecureCrt(false);
+    if (!r?.file) r = await api.importSecureCrt(true); // not auto-detected: let the user pick the Sessions folder
+  } catch (e: any) { return status(`Import failed: ${cleanErr(e)}`); }
+  if (!r) return status('Import cancelled');
+  await refresh();
+  const kinds = Object.entries(r.byKind).map(([k, n]) => `${n} ${k}`).join(', ');
+  status(`Imported from ${r.file}: ${r.added} new, ${r.updated} updated (${kinds || 'none'})${r.skipped.length ? `, ${r.skipped.length} skipped` : ''}. Passwords are asked on first connect.`);
+});
 $('#multiexec').addEventListener('change', e => {
   const on = (e.target as HTMLInputElement).checked;
   ($('#multiexec').parentElement as HTMLElement).classList.toggle('on', on);

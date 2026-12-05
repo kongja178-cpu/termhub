@@ -129,6 +129,15 @@ npm run dist     # build release/TermHub-Setup-<version>.exe and release/TermHub
 
 See [docs/COMPARISON.md](docs/COMPARISON.md) for a feature-by-feature comparison with MobaXterm.
 
+## Import from SecureCRT
+
+Click **⇪ Import SecureCRT**. TermHub looks for the default `%APPDATA%\VanDyke\Config\Sessions` folder; if it is not there, it asks you to pick the `Sessions` folder (SecureCRT: *Options → Global Options → General → Configuration Paths* shows where it is).
+
+- **Imported:** SSH2/SSH1, Telnet, Serial and RDP sessions (host, port, username, key file, serial settings). Subfolders become TermHub folders.
+- **Not imported:** passwords (SecureCRT keeps them encrypted; TermHub asks on first connect), other protocols (reported as skipped), and `Default.ini`, `Global.ini` and folder metadata files.
+- Importing again updates sessions instead of duplicating them. Saved passwords are kept only if host, port and user are unchanged.
+- The field names are read from SecureCRT's session `.ini` format and tested on synthetic sessions only. If a real session imports wrong, send me a copy with host and user replaced.
+
 ## Import from MobaXterm
 
 Click **⇪ Import MobaXterm**. TermHub finds `MobaXterm.ini` on its own: it checks the registry `LastIniPath`, then Documents and OneDrive Documents, then `%APPDATA%`. If none is found, it asks you to pick the file.
