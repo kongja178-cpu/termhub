@@ -476,11 +476,11 @@ function toggleFiles() {
 }
 $('#btn-files').addEventListener('click', toggleFiles);
 $('#btn-break').addEventListener('click', () => { if (active?.conn && active.kind === 'serial' && !active.dead) { api.sendBreak(active.conn); status(`${active.title}: BREAK sent`); active.term?.focus(); } });
-$('#btn-import').addEventListener('click', async () => {
+$('#btn-import').addEventListener('click', async ev => {
   status('Importing from MobaXterm…');
   let r: any;
   try {
-    r = await api.importMoba(false);
+    r = ev.shiftKey ? null : await api.importMoba(false); // Shift+click: always choose the file
     if (!r?.file) r = await api.importMoba(true); // not auto-detected: let the user pick MobaXterm.ini
   } catch (e: any) { return status(`Import failed: ${cleanErr(e)}`); }
   if (!r) return status('Import cancelled');
@@ -488,11 +488,11 @@ $('#btn-import').addEventListener('click', async () => {
   const kinds = Object.entries(r.byKind).map(([k, n]) => `${n} ${k}`).join(', ');
   status(`Imported from ${r.file}: ${r.added} new, ${r.updated} updated (${kinds})${r.skipped.length ? `, ${r.skipped.length} skipped` : ''}. Passwords are asked on first connect.`);
 });
-$('#btn-import-crt').addEventListener('click', async () => {
+$('#btn-import-crt').addEventListener('click', async ev => {
   status('Importing from SecureCRT…');
   let r: any;
   try {
-    r = await api.importSecureCrt(false);
+    r = ev.shiftKey ? null : await api.importSecureCrt(false); // Shift+click: always choose the folder
     if (!r?.file) r = await api.importSecureCrt(true); // not auto-detected: let the user pick the Sessions folder
   } catch (e: any) { return status(`Import failed: ${cleanErr(e)}`); }
   if (!r) return status('Import cancelled');

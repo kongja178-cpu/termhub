@@ -131,7 +131,7 @@ See [docs/COMPARISON.md](docs/COMPARISON.md) for a feature-by-feature comparison
 
 ## Import from SecureCRT
 
-Click **⇪ Import SecureCRT**. TermHub looks for the default `%APPDATA%\VanDyke\Config\Sessions` folder; if it is not there, it asks you to pick the `Sessions` folder (SecureCRT: *Options → Global Options → General → Configuration Paths* shows where it is).
+Click **⇪ Import SecureCRT**. **Shift+click** to choose a different folder yourself. TermHub looks for the default `%APPDATA%\VanDyke\Config\Sessions` folder; if it is not there, it asks you to pick the `Sessions` folder (SecureCRT: *Options → Global Options → General → Configuration Paths* shows where it is).
 
 - **Imported:** SSH2/SSH1, Telnet, Serial and RDP sessions (host, port, username, key file, serial settings). Subfolders become TermHub folders.
 - **Not imported:** passwords (SecureCRT keeps them encrypted; TermHub asks on first connect), other protocols (reported as skipped), and `Default.ini`, `Global.ini` and folder metadata files.
@@ -140,7 +140,7 @@ Click **⇪ Import SecureCRT**. TermHub looks for the default `%APPDATA%\VanDyke
 
 ## Import from MobaXterm
 
-Click **⇪ Import MobaXterm**. TermHub finds `MobaXterm.ini` on its own: it checks the registry `LastIniPath`, then Documents and OneDrive Documents, then `%APPDATA%`. If none is found, it asks you to pick the file.
+Click **⇪ Import MobaXterm**. **Shift+click** to choose another `MobaXterm.ini` (or `.mxtsessions`) file yourself; the plain click imports the one it finds automatically and never opens a file dialog. TermHub finds `MobaXterm.ini` on its own: it checks the registry `LastIniPath`, then Documents and OneDrive Documents, then `%APPDATA%`. If none is found, it asks you to pick the file.
 
 - **Imported:** SSH, Telnet, RDP, VNC, Serial, WSL and local-shell sessions, with their folders.
 - **Not imported:** passwords. MobaXterm keeps them encrypted. TermHub asks for each password once on first connect and then stores it encrypted.
