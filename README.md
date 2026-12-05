@@ -63,6 +63,19 @@ When a session drops (idle timeout, network loss, failed login), its tab turns r
 
 ![Terminal with the sessions panel hidden](docs/screenshots/sidebar-hidden.png)
 
+### gcloud SSH inside the tab (Windows)
+
+On Windows, `gcloud compute ssh` always opens its bundled PuTTY in a separate window, whatever is on PATH. In a TermHub **PowerShell** local shell, `gcloud` is wrapped so `compute ssh` runs the Windows OpenSSH client inside the tab instead:
+
+```powershell
+gcloud compute ssh [user@]my-vm --zone my-zone [--project my-project] [--tunnel-through-iap] [--internal-ip] [--command "uptime"]
+```
+
+- Every other gcloud command runs unchanged. An unsupported `compute ssh` option falls back to the real gcloud (PuTTY) with a notice.
+- It uses `~/.ssh/google_compute_engine` and does not push keys to VM metadata. Run the real `gcloud compute ssh` once for a new VM or project so the key is authorised.
+- The default user is your Windows username; use `user@my-vm` if the VM expects another.
+- Needs the Windows OpenSSH Client feature. Only PowerShell tabs are wrapped (not `cmd` or `wsl.exe`).
+
 The screenshots use demo data. Regenerate them with `node qa/readme-shots.mjs` while `npm run qa:servers` is running.
 
 ## Install (Windows)
