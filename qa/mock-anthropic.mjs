@@ -5,6 +5,8 @@ import fs from 'node:fs';
 
 const PORT = Number(process.env.MOCK_PORT || 18081);
 const LOG = process.env.MOCK_LOG || 'qa/mock-requests.jsonl';
+// Optional overrides so the README screenshot script can reuse the 'router' scenario with demo names.
+const DEVICE = process.env.MOCK_DEVICE || 'QA Router', IFACE = process.env.MOCK_IFACE || 'GigabitEthernet0/5', DESC = process.env.MOCK_DESC || 'SET-BY-CLAUDE';
 fs.writeFileSync(LOG, '');
 let seq = 0;
 
@@ -67,15 +69,15 @@ http.createServer((req, res) => {
 
     if (ask.includes('router')) {
       const flow = [
-        () => [text("I'll find the router first."), tool('list_sessions', { query: 'QA Router' })],
-        () => [tool('open_session', { name: lastJson().sessions?.[0]?.name ?? 'QA Router' })],
+        () => [text("I'll find the router first."), tool('list_sessions', { query: DEVICE })],
+        () => [tool('open_session', { name: lastJson().sessions?.[0]?.name ?? DEVICE })],
         () => [tool('run_command', { connId: connFrom(), command: 'enable' })],
         () => [tool('run_command', { connId: connFrom(), command: 'show version' })],
-        () => [text('The router runs QA-OS 1.0. Applying the description now.'), tool('send_config_lines', { connId: connFrom(), lines: ['interface GigabitEthernet0/5', 'description SET-BY-CLAUDE', 'no shutdown'] })],
+        () => [text('The router runs QA-OS 1.0. Applying the description now.'), tool('send_config_lines', { connId: connFrom(), lines: [`interface ${IFACE}`, `description ${DESC}`, 'no shutdown'] })],
       ];
       if (step < flow.length) return reply(res, flow[step](), 'tool_use');
       const ok = !last.is_error && lastJson().ok === true;
-      return reply(res, [text(ok ? '**Done.** Gi0/5 now has description `SET-BY-CLAUDE` and is no shutdown. Config was **not saved**.' : `The change was not applied: ${last.content}`)], 'end_turn');
+      return reply(res, [text(ok ? `**Done.** ${IFACE} now has description \`${DESC}\` and is no shutdown. Config was **not saved**.` : `The change was not applied: ${last.content}`)], 'end_turn');
     }
     if (ask.includes('deny test')) {
       if (step === 0) return reply(res, [tool('list_connections', {})], 'tool_use');

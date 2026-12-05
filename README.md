@@ -255,6 +255,16 @@ Good to know:
 - Review config changes before you let the AI run them; tell it "show me the commands first" if you want to approve each change.
 - Several clients can connect at once, and all of them act on the one running TermHub window.
 
+### Claude Code gives the order, TermHub runs it
+
+Claude Code (left, in a plain `cmd` window) is told to open a router, show its interface status and change an interface. It does the work through the TermHub MCP server, and TermHub (right) runs the commands in a 🤖 tab you can watch. The status bar shows `AI sending 3 config line(s)`.
+
+![Claude Code working through MCP while TermHub applies the config](docs/screenshots/claude-code-mcp-executing.png)
+
+![Claude Code's summary, with the applied config visible in TermHub](docs/screenshots/claude-code-mcp-done.png)
+
+The screenshots use a demo TermHub with made-up sessions and a fake router; the organisation notice in the Claude Code banner is redacted. The demo router does not update its status table after a config change, so Claude Code reports Gi0/2 as still down.
+
 Available tools: `list_sessions`, `list_connections`, `open_session`, `run_command`, `read_output`, `send_input`, `send_config_lines`, `send_break`, `close_connection`, `list_serial_ports`, `import_mobaxterm`, `sftp_list`, `sftp_read_file`, `sftp_write_file`, `sftp_upload`, `sftp_download`.
 
 Troubleshooting:

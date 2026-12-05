@@ -1,5 +1,5 @@
 // Captures the README screenshots into docs/screenshots using demo data only (documentation IP ranges,
-// made-up names). Needs qa/test-servers.mjs running. Uses qa/mock-deepseek.mjs for the AI panel.
+// made-up names). Needs qa/test-servers.mjs running. The AI panel uses a mock Claude (qa/mock-anthropic.mjs) by default; run with SHOTS_AI=deepseek to use qa/mock-deepseek.mjs instead.
 import { _electron as electron } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // TERMHUB_EXE=path	oTermHub.exe runs this suite against the packaged app instead of the dev build
 const LAUNCH = process.env.TERMHUB_EXE ? { executablePath: process.env.TERMHUB_EXE, args: [], cwd: ROOT } : { args: [ROOT], cwd: ROOT };
-const OUT = path.join(ROOT, 'docs', 'screenshots'); fs.mkdirSync(OUT, { recursive: true });
+const OUT = process.env.SHOTS_OUT || path.join(ROOT, 'docs', 'screenshots'); fs.mkdirSync(OUT, { recursive: true });
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'termhub-shots-'));
 setTimeout(() => { console.log('WATCHDOG'); process.exit(2); }, 180000).unref();
 
@@ -34,10 +34,11 @@ fs.writeFileSync(path.join(PROFILE, 'settings.json'), JSON.stringify({ autoLog: 
   { id: 's3', name: 'Save config', text: 'write memory' }] }));
 
 const LOG = path.join(os.tmpdir(), 'termhub-shots-mock.jsonl');
-const mock = spawn(process.execPath, [path.join(ROOT, 'qa', 'mock-deepseek.mjs')], { cwd: ROOT, env: { ...process.env, MOCK_LOG: LOG, MOCK_DEVICE: 'CORE-RTR-01', MOCK_DESC: 'UPLINK-ISP-B' }, stdio: 'ignore' });
+const CLAUDE = (process.env.SHOTS_AI || 'claude') !== 'deepseek';
+const mock = spawn(process.execPath, [path.join(ROOT, 'qa', CLAUDE ? 'mock-anthropic.mjs' : 'mock-deepseek.mjs')], { cwd: ROOT, env: { ...process.env, MOCK_LOG: LOG, MOCK_DEVICE: 'CORE-RTR-01', MOCK_IFACE: 'GigabitEthernet0/6', MOCK_DESC: 'UPLINK-ISP-B' }, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
-const env = { ...process.env, TERMHUB_USER_DATA: PROFILE, TERMHUB_QA_TRUST_NEW_HOSTS: '1', TERMHUB_DEEPSEEK_BASE_URL: 'http://127.0.0.1:18082' };
-delete env.ELECTRON_RUN_AS_NODE;
+const env = { ...process.env, TERMHUB_USER_DATA: PROFILE, TERMHUB_QA_TRUST_NEW_HOSTS: '1', TERMHUB_DEEPSEEK_BASE_URL: 'http://127.0.0.1:18082', TERMHUB_ANTHROPIC_BASE_URL: 'http://127.0.0.1:18081' };
+delete env.ELECTRON_RUN_AS_NODE; delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN;
 const app = await electron.launch({ ...LAUNCH, env });
 const page = await app.firstWindow();
 await page.waitForSelector('#tree .fold');
@@ -60,9 +61,9 @@ await shot('overview');
 // 2. snippets menu
 await page.click('#btn-snip'); await shot('snippets'); await page.click('#btn-snip');
 
-// 3. AI assistant (DeepSeek provider, mock) — approval before a config change
+// 3. AI assistant (mock Claude by default, or DeepSeek with SHOTS_AI=deepseek) — approval before a config change
 await page.click('#btn-claude'); await page.waitForSelector('#cl-provider', { state: 'visible' });
-await page.selectOption('#cl-provider', 'deepseek'); await page.waitForTimeout(300);
+await page.selectOption('#cl-provider', CLAUDE ? 'anthropic' : 'deepseek'); await page.waitForTimeout(300);
 await page.fill('#cl-key', 'demo-key'); await page.click('#cl-settings button[type=submit]'); await page.waitForTimeout(300);
 await page.click('#cl-new');
 await page.fill('#cl-input', 'Check the core router version and set Gi0/6 description UPLINK-ISP-B, no shut');
