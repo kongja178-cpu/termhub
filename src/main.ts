@@ -11,6 +11,7 @@ import type { Session, OpenResult, FileEntry, Settings, Credential } from './sha
 import { startControlServer, createMethods, clean } from './control';
 import { initAssistant } from './assistant';
 import { parseTunnels } from './tunnels';
+import { withGcloudShim } from './gcloud-shim';
 let activeConn: string | null = null; // tab the user is looking at (for the assistant's "this device")
 ipcMain.on('ui:active', (_e, id: string | null) => { activeConn = id; });
 import { findMobaIni, parseMobaIni } from './moba-import';
@@ -338,17 +339,19 @@ function openSsh(id: string, s: Session): Promise<OpenResult> {
 
 function openLocal(id: string, s: Session, cols = 80, rows = 24): OpenResult {
   const cmdline = s.shell?.trim() || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/bash');
-  const [shell, ...args] = cmdline.match(/"[^"]*"|\S+/g)!.map(a => a.replace(/^"|"$/g, ''));
+  const [shell, ...baseArgs] = cmdline.match(/"[^"]*"|\S+/g)!.map(a => a.replace(/^"|"$/g, ''));
+  const args = withGcloudShim(shell, baseArgs);
+  const env = process.env;
   let pty: any;
   try { pty = require('@homebridge/node-pty-prebuilt-multiarch'); } catch { /* fall back below */ }
   if (pty) {
-    const p = pty.spawn(shell, args, { name: 'xterm-256color', cols, rows, cwd: os.homedir(), env: process.env });
+    const p = pty.spawn(shell, args, { name: 'xterm-256color', cols, rows, cwd: os.homedir(), env });
     p.onData((d: string) => emitData(id, d));
     p.onExit(() => emitClosed(id, 'Shell exited'));
     conns.set(id, { write: d => p.write(d), resize: (c, r) => { try { p.resize(c, r); } catch { /* exited */ } }, close: () => p.kill() });
     return { connId: id, sftp: false };
   }
-  const cp: ChildProcess = spawn(shell, args, { cwd: os.homedir(), env: process.env });
+  const cp: ChildProcess = spawn(shell, args, { cwd: os.homedir(), env });
   cp.stdout?.on('data', d => emitData(id, d)); cp.stderr?.on('data', d => emitData(id, d));
   cp.on('exit', () => emitClosed(id, 'Shell exited'));
   conns.set(id, { write: d => cp.stdin?.write(d.replace(/\r/g, '\n')), resize: () => {}, close: () => cp.kill() });

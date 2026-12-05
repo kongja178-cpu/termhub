@@ -96,7 +96,7 @@ npm run dist     # build release/TermHub-Setup-<version>.exe and release/TermHub
 | SFTP | Click **📁 Files** to open a side panel next to an SSH terminal: browse, upload, download, create folders and delete. Hidden by default; on devices without SFTP (e.g. Cisco) it closes itself with a short message. |
 | Serial console | COM port with baud rate, data bits, parity, stop bits and flow control. The default is 9600 8N1 for Cisco. The **⏸ BREAK** button enters ROMMON for password recovery. |
 | Telnet | Handles option negotiation (IAC). |
-| Local shell | PowerShell, cmd or `wsl.exe -d <distro>`, running through ConPTY. |
+| Local shell | PowerShell, cmd or `wsl.exe -d <distro>`, running through ConPTY. Windows PowerShell tabs get a `gcloud` function: `gcloud compute ssh [user@]<vm> [--zone Z] [--project P] [--tunnel-through-iap] [--internal-ip] [--command C]` runs OpenSSH inside the tab instead of gcloud's PuTTY window. Other gcloud commands and unsupported options go to the real gcloud. It uses `~/.ssh/google_compute_engine` and does not push keys to VM metadata, so run the real `gcloud compute ssh` once first. |
 | RDP | Opens Windows `mstsc`. |
 | VNC | Runs in the app using noVNC through a local WebSocket bridge. |
 | Multi-exec | Typed input goes to every open terminal tab. |
