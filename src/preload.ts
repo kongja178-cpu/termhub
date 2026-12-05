@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   close: (id: string) => ipcRenderer.send('conn:close', id),
   sendBreak: (id: string) => ipcRenderer.send('conn:break', id),
   importMoba: (pick: boolean) => ipcRenderer.invoke('import:mobaxterm', pick),
+  importSecureCrt: (pick: boolean) => ipcRenderer.invoke('import:securecrt', pick),
   sftpList: (id: string, p: string) => ipcRenderer.invoke('sftp:list', id, p),
   sftpDownload: (id: string, p: string) => ipcRenderer.invoke('sftp:download', id, p),
   sftpUpload: (id: string, dir: string) => ipcRenderer.invoke('sftp:upload', id, dir),

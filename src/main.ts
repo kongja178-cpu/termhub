@@ -11,9 +11,11 @@ import type { Session, OpenResult, FileEntry, Settings, Credential } from './sha
 import { startControlServer, createMethods, clean } from './control';
 import { initAssistant } from './assistant';
 import { parseTunnels } from './tunnels';
+import { withGcloudShim } from './gcloud-shim';
 let activeConn: string | null = null; // tab the user is looking at (for the assistant's "this device")
 ipcMain.on('ui:active', (_e, id: string | null) => { activeConn = id; });
 import { findMobaIni, parseMobaIni } from './moba-import';
+import { findSecureCrtDir, parseSecureCrtDir } from './securecrt-import';
 
 // Portable mode: a file named "portable" next to the app keeps all data in ./data (USB-stick friendly).
 // Packaged: the folder holding TermHub.exe (or the portable .exe's own folder); dev: the project folder.
@@ -150,9 +152,13 @@ export function importMoba(file?: string): { file: string | null; added: number;
     credIdByName.set(name, c.id);
   }
   writeCreds(creds);
+  const sessions = rep.imported.map(({ credRef, ...imp }) => ({ ...imp, ...(credRef ? { username: undefined, credentialId: credIdByName.get(credRef) } : {}) }) as Session);
+  const { added, updated, byKind } = mergeImported(sessions);
+  return { file: f, added, updated, skipped: rep.skipped, byKind };
+}
+function mergeImported(sessions: Session[]): { added: number; updated: number; byKind: Record<string, number> } {
   const all = readStore(); let added = 0, updated = 0; const byKind: Record<string, number> = {};
-  for (const { credRef, ...imp } of rep.imported) {
-    const s0: Session = { ...imp, ...(credRef ? { username: undefined, credentialId: credIdByName.get(credRef) } : {}) };
+  for (const s0 of sessions) {
     const s = Object.fromEntries(Object.entries(s0).filter(([, v]) => v !== undefined)) as Session; // keep fields the user filled in
     byKind[s.kind] = (byKind[s.kind] || 0) + 1;
     // idempotent: same folder + name + kind is the same session; keep saved passwords
@@ -166,8 +172,22 @@ export function importMoba(file?: string): { file: string | null; added: number;
     else { all.push({ ...s, id: randomUUID() }); added++; }
   }
   writeStore(all);
-  return { file: f, added, updated, skipped: rep.skipped, byKind };
+  return { added, updated, byKind };
 }
+export function importSecureCrt(dir?: string): { file: string | null; added: number; updated: number; skipped: { name: string; reason: string }[]; byKind: Record<string, number> } {
+  const d = dir || findSecureCrtDir();
+  if (!d) return { file: null, added: 0, updated: 0, skipped: [], byKind: {} };
+  const rep = parseSecureCrtDir(d);
+  return { file: d, skipped: rep.skipped, ...mergeImported(rep.imported) };
+}
+ipcMain.handle('import:securecrt', async (_e, pick: boolean) => {
+  let dir: string | undefined;
+  if (pick) {
+    const r = await dialog.showOpenDialog(win!, { title: 'Select the SecureCRT Sessions folder', properties: ['openDirectory'] });
+    if (r.canceled) return null; dir = r.filePaths[0];
+  }
+  return importSecureCrt(dir);
+});
 ipcMain.handle('import:mobaxterm', async (_e, pick: boolean) => {
   let file: string | undefined;
   if (pick) {
@@ -338,17 +358,19 @@ function openSsh(id: string, s: Session): Promise<OpenResult> {
 
 function openLocal(id: string, s: Session, cols = 80, rows = 24): OpenResult {
   const cmdline = s.shell?.trim() || (process.platform === 'win32' ? 'powershell.exe' : process.env.SHELL || '/bin/bash');
-  const [shell, ...args] = cmdline.match(/"[^"]*"|\S+/g)!.map(a => a.replace(/^"|"$/g, ''));
+  const [shell, ...baseArgs] = cmdline.match(/"[^"]*"|\S+/g)!.map(a => a.replace(/^"|"$/g, ''));
+  const args = withGcloudShim(shell, baseArgs);
+  const env = process.env;
   let pty: any;
   try { pty = require('@homebridge/node-pty-prebuilt-multiarch'); } catch { /* fall back below */ }
   if (pty) {
-    const p = pty.spawn(shell, args, { name: 'xterm-256color', cols, rows, cwd: os.homedir(), env: process.env });
+    const p = pty.spawn(shell, args, { name: 'xterm-256color', cols, rows, cwd: os.homedir(), env });
     p.onData((d: string) => emitData(id, d));
     p.onExit(() => emitClosed(id, 'Shell exited'));
     conns.set(id, { write: d => p.write(d), resize: (c, r) => { try { p.resize(c, r); } catch { /* exited */ } }, close: () => p.kill() });
     return { connId: id, sftp: false };
   }
-  const cp: ChildProcess = spawn(shell, args, { cwd: os.homedir(), env: process.env });
+  const cp: ChildProcess = spawn(shell, args, { cwd: os.homedir(), env });
   cp.stdout?.on('data', d => emitData(id, d)); cp.stderr?.on('data', d => emitData(id, d));
   cp.on('exit', () => emitClosed(id, 'Shell exited'));
   conns.set(id, { write: d => cp.stdin?.write(d.replace(/\r/g, '\n')), resize: () => {}, close: () => cp.kill() });

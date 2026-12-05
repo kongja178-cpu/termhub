@@ -63,6 +63,19 @@ When a session drops (idle timeout, network loss, failed login), its tab turns r
 
 ![Terminal with the sessions panel hidden](docs/screenshots/sidebar-hidden.png)
 
+### gcloud SSH inside the tab (Windows)
+
+On Windows, `gcloud compute ssh` always opens its bundled PuTTY in a separate window, whatever is on PATH. In a TermHub **PowerShell** local shell, `gcloud` is wrapped so `compute ssh` runs the Windows OpenSSH client inside the tab instead:
+
+```powershell
+gcloud compute ssh [user@]my-vm --zone my-zone [--project my-project] [--tunnel-through-iap] [--internal-ip] [--command "uptime"]
+```
+
+- Every other gcloud command runs unchanged. An unsupported `compute ssh` option falls back to the real gcloud (PuTTY) with a notice.
+- It uses `~/.ssh/google_compute_engine` and does not push keys to VM metadata. Run the real `gcloud compute ssh` once for a new VM or project so the key is authorised.
+- The default user is your Windows username; use `user@my-vm` if the VM expects another.
+- Needs the Windows OpenSSH Client feature. Only PowerShell tabs are wrapped (not `cmd` or `wsl.exe`).
+
 The screenshots use demo data. Regenerate them with `node qa/readme-shots.mjs` while `npm run qa:servers` is running.
 
 ## Install (Windows)
@@ -96,7 +109,7 @@ npm run dist     # build release/TermHub-Setup-<version>.exe and release/TermHub
 | SFTP | Click **📁 Files** to open a side panel next to an SSH terminal: browse, upload, download, create folders and delete. Hidden by default; on devices without SFTP (e.g. Cisco) it closes itself with a short message. |
 | Serial console | COM port with baud rate, data bits, parity, stop bits and flow control. The default is 9600 8N1 for Cisco. The **⏸ BREAK** button enters ROMMON for password recovery. |
 | Telnet | Handles option negotiation (IAC). |
-| Local shell | PowerShell, cmd or `wsl.exe -d <distro>`, running through ConPTY. |
+| Local shell | PowerShell, cmd or `wsl.exe -d <distro>`, running through ConPTY. Windows PowerShell tabs get a `gcloud` function: `gcloud compute ssh [user@]<vm> [--zone Z] [--project P] [--tunnel-through-iap] [--internal-ip] [--command C]` runs OpenSSH inside the tab instead of gcloud's PuTTY window. Other gcloud commands and unsupported options go to the real gcloud. It uses `~/.ssh/google_compute_engine` and does not push keys to VM metadata, so run the real `gcloud compute ssh` once first. |
 | RDP | Opens Windows `mstsc`. |
 | VNC | Runs in the app using noVNC through a local WebSocket bridge. |
 | Multi-exec | Typed input goes to every open terminal tab. |
@@ -116,9 +129,18 @@ npm run dist     # build release/TermHub-Setup-<version>.exe and release/TermHub
 
 See [docs/COMPARISON.md](docs/COMPARISON.md) for a feature-by-feature comparison with MobaXterm.
 
+## Import from SecureCRT
+
+Click **⇪ Import SecureCRT**. **Shift+click** to choose a different folder yourself. TermHub looks for the default `%APPDATA%\VanDyke\Config\Sessions` folder; if it is not there, it asks you to pick the `Sessions` folder (SecureCRT: *Options → Global Options → General → Configuration Paths* shows where it is).
+
+- **Imported:** SSH2/SSH1, Telnet, Serial and RDP sessions (host, port, username, key file, serial settings). Subfolders become TermHub folders.
+- **Not imported:** passwords (SecureCRT keeps them encrypted; TermHub asks on first connect), other protocols (reported as skipped), and `Default.ini`, `Global.ini` and folder metadata files.
+- Importing again updates sessions instead of duplicating them. Saved passwords are kept only if host, port and user are unchanged.
+- The field names are read from SecureCRT's session `.ini` format and tested on synthetic sessions only. If a real session imports wrong, send me a copy with host and user replaced.
+
 ## Import from MobaXterm
 
-Click **⇪ Import MobaXterm**. TermHub finds `MobaXterm.ini` on its own: it checks the registry `LastIniPath`, then Documents and OneDrive Documents, then `%APPDATA%`. If none is found, it asks you to pick the file.
+Click **⇪ Import MobaXterm**. **Shift+click** to choose another `MobaXterm.ini` (or `.mxtsessions`) file yourself; the plain click imports the one it finds automatically and never opens a file dialog. TermHub finds `MobaXterm.ini` on its own: it checks the registry `LastIniPath`, then Documents and OneDrive Documents, then `%APPDATA%`. If none is found, it asks you to pick the file.
 
 - **Imported:** SSH, Telnet, RDP, VNC, Serial, WSL and local-shell sessions, with their folders.
 - **Not imported:** passwords. MobaXterm keeps them encrypted. TermHub asks for each password once on first connect and then stores it encrypted.
@@ -213,6 +235,25 @@ Any MCP-capable AI client (Claude Code, Claude Desktop, Cursor, and others) can 
 4. **Ask for work**, for example *"Open CORE-RTR-01 and show the interface status."* The session opens as a 🤖 tab, so you can watch the commands and type into it yourself.
 
 ![A tab opened by an AI client over MCP, marked with the robot icon](docs/screenshots/mcp-ai-tab.png)
+
+### Using it
+
+Talk to your AI client normally; it picks the tools itself. Example prompts:
+
+| You say | What happens |
+|---|---|
+| "List my TermHub sessions" | `list_sessions` returns names, folders and types (never passwords) |
+| "Open CORE-RTR-01 and show interface status" | `open_session` opens a 🤖 tab, `run_command` runs the command and returns its output |
+| "On the tab I have open, set Gi0/2 description UPLINK and no shut" | `list_connections` finds your tab, `send_config_lines` applies the lines |
+| "Console into COM6 and send a BREAK" | `send_break` for ROMMON / password recovery |
+| "Download /var/log/syslog from DC-SW-01" | `sftp_download` (also `sftp_list`, `sftp_read_file`, `sftp_upload`) |
+| "Close the connection when you are done" | `close_connection` |
+
+Good to know:
+- The AI works in the same tabs you see, so you can read along, type in the tab, or close it to stop the AI.
+- Sessions that need a password must already have it saved in TermHub (or use a key); the AI never sees or asks for passwords.
+- Review config changes before you let the AI run them; tell it "show me the commands first" if you want to approve each change.
+- Several clients can connect at once, and all of them act on the one running TermHub window.
 
 Available tools: `list_sessions`, `list_connections`, `open_session`, `run_command`, `read_output`, `send_input`, `send_config_lines`, `send_break`, `close_connection`, `list_serial_ports`, `import_mobaxterm`, `sftp_list`, `sftp_read_file`, `sftp_write_file`, `sftp_upload`, `sftp_download`.
 

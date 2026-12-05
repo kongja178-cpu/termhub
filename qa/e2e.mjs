@@ -32,7 +32,7 @@ const DEMO_INI = path.join(PROFILE, 'demo-MobaXterm.ini');
   for (let i = 1; i <= 7; i++) lines.push(`Console ${i}=#131#8%${i}%9600%3%0%0%0%2%COM${i}#MobaFont%10#0# #-1`);
   fs.writeFileSync(DEMO_INI, lines.join('\r\n') + '\r\n');
 }
-const env = { ...process.env, TERMHUB_USER_DATA: PROFILE, TERMHUB_QA_TRUST_NEW_HOSTS: '1', TERMHUB_MOBA_INI: DEMO_INI }; delete env.ELECTRON_RUN_AS_NODE;
+const env = { ...process.env, TERMHUB_USER_DATA: PROFILE, TERMHUB_QA_TRUST_NEW_HOSTS: '1', TERMHUB_MOBA_INI: DEMO_INI, TERMHUB_SECURECRT_DIR: path.join(ROOT, 'qa', 'fixtures', 'securecrt') }; delete env.ELECTRON_RUN_AS_NODE;
 const app = await electron.launch({ ...LAUNCH, env });
 const page = await app.firstWindow();
 page.on('pageerror', e => check('no renderer exceptions', false, e.message));
@@ -150,6 +150,14 @@ await page.click('#btn-import'); await page.waitForTimeout(1500);
 check('re-import is idempotent (no duplicates)', /0 new/.test(await page.textContent('#status')) && (await page.$$eval('#tree .sess', e => e.length)) === treeCount);
 await shot('09-imported');
 
+// ---- SecureCRT import (UI button) from a synthetic fixture folder (TERMHUB_SECURECRT_DIR) ----
+await page.click('#btn-import-crt');
+await page.waitForFunction(() => /Imported from .*SecureCRT|securecrt|fixtures/i.test(document.querySelector('#status').textContent), null, { timeout: 20000 }).catch(() => {});
+const crt = await page.textContent('#status');
+check('Import SecureCRT (fixture folder) via UI', /3 new/.test(crt) && /1 ssh/.test(crt) && /1 telnet/.test(crt) && /1 serial/.test(crt) && /1 skipped/.test(crt), crt);
+await page.click('#btn-import-crt'); await page.waitForTimeout(1500);
+check('SecureCRT re-import is idempotent', /0 new, 3 updated/.test(await page.textContent('#status')), await page.textContent('#status'));
+
 // ---- collapsible folder tree ----
 const visibleSess = () => page.$$eval('#tree .sess', els => els.filter(e => e.offsetParent !== null).length);
 const topFolders = await page.$$eval('#tree > .fold', els => els.map(e => e.dataset.path));
@@ -170,7 +178,7 @@ await shot('11-tree-filtered');
 await page.press('#filter', 'Escape');
 check('Esc clears filter and restores collapsed state', (await page.inputValue('#filter')) === '' && (await visibleSess()) < 20);
 await page.click('#btn-expand'); const allOpen = await visibleSess();
-check('expand all shows every session', allOpen === treeCount, `${allOpen}/${treeCount}`);
+check('expand all shows every session', allOpen === treeCount + 3, `${allOpen}/${treeCount + 3} (incl. 3 SecureCRT fixture sessions)`);
 await page.click('#btn-collapse');
 check('collapse all hides every session', (await visibleSess()) === 0);
 await page.click(`${cyber} > .fhead`);
