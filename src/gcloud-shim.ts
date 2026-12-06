@@ -4,7 +4,8 @@ import * as path from 'node:path';
 // TermHub's local PowerShell sessions define a `gcloud` function that handles `compute ssh` with OpenSSH
 // inside the tab. Every other gcloud command, and any `compute ssh` option the shim does not know, goes to
 // the real gcloud unchanged. Limitation: the shim does not push SSH keys to VM metadata, so the key
-// ~/.ssh/google_compute_engine must already be authorised on the VM (true after a previous gcloud ssh).
+// ~/.ssh/google_compute_engine must already be authorised on the VM, or in the OS Login profile when OS Login
+// is on (true after a previous gcloud ssh).
 export const GCLOUD_SHIM_PS = String.raw`
 function gcloud {
   $real = Get-Command gcloud.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -29,8 +30,8 @@ function gcloud {
     switch ($n) { 'zone' { $zone = $v } 'project' { $proj = $v } 'command' { $rcmd = $v } 'ssh-key-file' { $key = $v } }
   }
   if (-not $inst) { return (& $fb) }
-  $user = $env:USERNAME -replace '[^A-Za-z0-9_.-]', '_'
-  if ($inst -match '^([^@]+)@(.+)$') { $user = $Matches[1]; $inst = $Matches[2] }
+  $user = $env:USERNAME -replace '[^A-Za-z0-9_.-]', '_'; $userGiven = $false
+  if ($inst -match '^([^@]+)@(.+)$') { $user = $Matches[1]; $inst = $Matches[2]; $userGiven = $true }
   if ($user -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$' -or $inst -notmatch '^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$' -or
       ($zone -and $zone -notmatch '^[a-z0-9-]+$') -or ($proj -and $proj -notmatch '^[a-z][a-z0-9:.-]*$')) {
     Write-Error 'Invalid user, instance, zone or project name.'; return
@@ -43,6 +44,17 @@ function gcloud {
     $zone = [string]$zs[0]
     if ($zone -notmatch '^[a-z0-9-]+$') { Write-Error 'Unexpected zone value.'; return }
   }
+  # Like gcloud: with OS Login on (instance metadata wins over project metadata) log in as the POSIX user of
+  # the OS Login profile, not the Windows user name.
+  if (-not $userGiven) {
+    $ol = [string](& $real.Source compute instances describe $inst --zone $zone --format='value(metadata.items.enable-oslogin)' @pa 2>$null)
+    if (-not $ol.Trim()) { $ol = [string](& $real.Source compute project-info describe --format='value(commonInstanceMetadata.items.enable-oslogin)' @pa 2>$null) }
+    if ($ol.Trim() -eq 'true') {
+      $ou = ([string](& $real.Source compute os-login describe-profile --format='value(posixAccounts[0].username)' 2>$null)).Trim()
+      if ($ou -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$') { Write-Error 'OS Login is on but no OS Login user name was found. Pass user@instance.'; return }
+      $user = $ou
+    }
+  }
   $ssh = $env:TERMHUB_SSH_EXE
   if (-not $ssh) { $ssh = Join-Path $env:SystemRoot 'System32\OpenSSH\ssh.exe' }
   if (-not (Test-Path -LiteralPath $ssh)) { Write-Error 'OpenSSH client (ssh.exe) not found. Install the Windows OpenSSH Client feature.'; return }
@@ -51,6 +63,9 @@ function gcloud {
   if ($iap) {
     $pc = '"' + $real.Source + '" compute start-iap-tunnel ' + $inst + ' 22 --listen-on-stdin --zone ' + $zone
     if ($proj) { $pc += ' --project ' + $proj }
+    # Windows PowerShell 5.1 (and Legacy mode in 7.x) drops embedded quotes when passing args to native
+    # programs, so the quoted gcloud path (it usually contains "Cloud SDK") would reach ssh.exe split apart.
+    if ($PSVersionTable.PSVersion -lt [version]'7.3' -or $PSNativeCommandArgumentPassing -eq 'Legacy') { $pc = $pc -replace '"', '\"' }
     $sa += @('-o', "ProxyCommand=$pc", '-o', "HostKeyAlias=compute.$inst")
     $target = "$user@$inst"
   } else {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -23,13 +23,15 @@ test('leaves other shells and custom commands alone', () => {
 
 // End-to-end in a real PowerShell with fake gcloud/ssh (no cloud access). Windows only.
 const winOnly = process.platform === 'win32' ? test : test.skip;
-function run(cmd: string) {
+function run(cmd: string, osl = '') {
   const dir = mkdtempSync(join(tmpdir(), 'tgs-'));
   try {
     mkdirSync(join(dir, '.ssh'));
     writeFileSync(join(dir, '.ssh', 'google_compute_engine'), 'x');
     writeFileSync(join(dir, 'gcloud.cmd'), [
       '@echo off',
+      'echo %*| findstr /c:"enable-oslogin" >nul && (echo(%FAKE_OSL%& exit /b 0)',
+      'echo %*| findstr /c:"describe-profile" >nul && (echo osl_user_example_com& exit /b 0)',
       'echo %*| findstr /c:"instances list" >nul && (echo zone-a& exit /b 0)',
       'echo %*| findstr /c:"instances describe" >nul && (echo 192.0.2.10& exit /b 0)',
       'echo REAL %*',
@@ -37,7 +39,7 @@ function run(cmd: string) {
     writeFileSync(join(dir, 'fakessh.cmd'), '@echo off\r\necho SSH %*');
     const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', `${GCLOUD_SHIM_PS}\n${cmd}`], {
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${dir};${process.env.PATH}`, USERPROFILE: dir, HOME: dir, USERNAME: 'tester', TERMHUB_SSH_EXE: join(dir, 'fakessh.cmd') },
+      env: { ...process.env, PATH: `${dir};${process.env.PATH}`, USERPROFILE: dir, HOME: dir, USERNAME: 'tester', TERMHUB_SSH_EXE: join(dir, 'fakessh.cmd'), FAKE_OSL: osl },
     });
     return { out: r.stdout + r.stderr, dir };
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -56,6 +58,32 @@ winOnly('zone lookup, user@host, --command and IAP', () => {
   const iap = run('gcloud compute ssh vm-1 --zone z --project p-1 --tunnel-through-iap').out;
   assert.match(iap, /ProxyCommand=.*start-iap-tunnel vm-1 22 --listen-on-stdin --zone z --project p-1/);
   assert.match(iap, /tester@vm-1/);
+});
+
+winOnly('OS Login on: logs in as the OS Login POSIX user unless user@ is given', () => {
+  assert.match(run('gcloud compute ssh vm-1 --zone z --tunnel-through-iap', 'TRUE').out, /osl_user_example_com@vm-1/);
+  assert.match(run('gcloud compute ssh vm-1 --zone z --tunnel-through-iap', 'false').out, /tester@vm-1/);
+  assert.match(run('gcloud compute ssh bob@vm-1 --zone z --tunnel-through-iap', 'TRUE').out, /bob@vm-1/);
+});
+
+// Regression: gcloud lives under "...\Cloud SDK\..."; Windows PowerShell 5.1 dropped the quotes around that
+// path in ProxyCommand and ssh.exe failed with "hostname contains invalid characters".
+const sysSsh = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe');
+const winSsh = process.platform === 'win32' && existsSync(sysSsh) ? test : test.skip;
+winSsh('IAP ProxyCommand survives a gcloud path with spaces (real ssh.exe)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tgs-'));
+  try {
+    const sdk = join(dir, 'Cloud SDK');
+    mkdirSync(sdk); mkdirSync(join(dir, '.ssh'));
+    writeFileSync(join(dir, '.ssh', 'google_compute_engine'), 'x');
+    writeFileSync(join(sdk, 'gcloud.cmd'), '@echo off\r\necho %*> "%~dp0iap.txt"\r\nexit /b 1');
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', `${GCLOUD_SHIM_PS}\ngcloud compute ssh vm-1 --zone z --project p-1 --tunnel-through-iap --command hostname`], {
+      encoding: 'utf8', timeout: 30000,
+      env: { ...process.env, PATH: `${sdk};${process.env.PATH}`, USERPROFILE: dir, HOME: dir, USERNAME: 'tester', TERMHUB_SSH_EXE: sysSsh },
+    });
+    assert.doesNotMatch(r.stdout + r.stderr, /invalid characters/);
+    assert.match(readFileSync(join(sdk, 'iap.txt'), 'utf8'), /compute start-iap-tunnel vm-1 22 --listen-on-stdin --zone z --project p-1/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 winOnly('other gcloud commands and unknown options pass through', () => {

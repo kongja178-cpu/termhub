@@ -1,6 +1,6 @@
 {
   "name": "termhub",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Tabbed multi-protocol terminal (SSH, SFTP, local, telnet, serial, RDP, VNC)",
   "main": "dist/main.js",
   "scripts": {
