@@ -292,12 +292,13 @@ export { parseTunnels };
 function connectVia(c: Client, s: Session, onJumpReady: (j: Client) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const cfg = sshConfig(s); answerKbd(c, s);
+    c.on('ready', () => c.setNoDelay(true)); // Nagle + delayed ACK add 40-200ms per keystroke echo
     if (!s.jumpSessionId) { c.connect(cfg); return resolve(); }
     const jumpSaved = readStore().find(x => x.id === s.jumpSessionId);
     if (!jumpSaved || jumpSaved.kind !== 'ssh') return reject(new Error('Jump host session not found (it must be a saved SSH session)'));
     // stored records hold encrypted secrets: strip them so secrets() decrypts instead of reusing the blob
     const js = secrets({ ...jumpSaved, password: undefined, passphrase: undefined });
-    const j = new Client(); answerKbd(j, js);
+    const j = new Client(); answerKbd(j, js); j.on('ready', () => j.setNoDelay(true));
     j.on('error', e => reject(new Error(`Jump host ${js.name}: ${e.message}`)));
     j.on('ready', () => {
       j.forwardOut('127.0.0.1', 0, s.host!, s.port || 22, (err, sock) => {
@@ -379,7 +380,7 @@ function openLocal(id: string, s: Session, cols = 80, rows = 24): OpenResult {
 
 function openTelnet(id: string, s: Session): Promise<OpenResult> {
   return new Promise((resolve, reject) => {
-    const sock = net.connect(s.port || 23, s.host!);
+    const sock = net.connect(s.port || 23, s.host!); sock.setNoDelay(true);
     const IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
     let carry: number[] = [];
     sock.once('connect', () => {
