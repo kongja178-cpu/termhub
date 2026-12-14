@@ -7,8 +7,8 @@ A tabbed terminal for Windows in the style of MobaXterm. It supports SSH, SFTP, 
 ## Download (Windows)
 **Easy download:** see the [`download/`](download/) folder for direct links and checksums.
 The `.exe` files are **Windows-only** (Windows 10/11, 64-bit). For macOS see the next section.
-Get **TermHub-Setup-0.1.2.exe** (installer) or **TermHub-0.1.2-portable.exe** plus `SHA256SUMS.txt` from the [latest Release](../../releases/latest).
-Verify before running: `certutil -hashfile TermHub-Setup-0.1.2.exe SHA256` must match `SHA256SUMS.txt`.
+Get **TermHub-Setup-0.1.5.exe** (installer) or **TermHub-0.1.5-portable.exe** plus `SHA256SUMS-0.1.5.txt` from the [latest Release](../../releases/latest).
+Verify before running: `certutil -hashfile TermHub-Setup-0.1.5.exe SHA256` must match `SHA256SUMS-0.1.5.txt`.
 The exe is **not code-signed**, so SmartScreen may warn: *More info -> Run anyway*.
 This repository is published **read-only**: source is for reading and auditing; issues and pull requests are not accepted. Security reports: see `SECURITY.md`.
 
